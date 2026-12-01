@@ -223,16 +223,16 @@ def day_message(log: dict, now) -> str:
         mine = [t for t in trades if t["src"] == so["id"]
                 and (so.get("kind") != "main" or t.get("version") == so.get("current"))]
         setups.append({**so, "label": so.get("setup_label") or so["name"], "trades": mine,
-                       "on": so.get("kind") == "main" or so.get("enabled", True)})
+                       "on": not so.get("retired")
+                       and (so.get("kind") == "main" or so.get("enabled", True))})
     setups.sort(key=lambda s: s["setup"])
 
     lines = ["Cada set up por separado · en papel · dólares con comisiones", ""]
     for s in setups:                                  # one line each, in number order
+        if not s["on"]:                               # off: only in the last line
+            continue
         allv = sum(t["net_usd"] for t in s["trades"])
         total = f" · total {_money(allv)}" if s["trades"] else ""
-        if not s["on"]:
-            lines.append(f"⚪ {s['label']} — apagado")
-            continue
         today = [t for t in s["trades"] if t["day"] == day]
         if not today:
             lines.append(f"➖ **{s['label']}** — hoy sin trades{total}")
@@ -240,6 +240,9 @@ def day_message(log: dict, now) -> str:
         v = sum(t["net_usd"] for t in today)
         mark = "✅" if v >= 0.5 else ("🛑" if v <= -0.5 else "➖")
         lines.append(f"{mark} **{s['label']}** — hoy **{_verdict(v)}** ({_n(len(today))}){total}")
+    off = [str(s["setup"]) for s in setups if not s["on"]]
+    if off:
+        lines += ["", f"_Apagados: {', '.join(off)}_"]
     return "\n".join(lines)
 
 

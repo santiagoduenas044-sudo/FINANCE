@@ -78,7 +78,8 @@ def test_record_command_on_discord():
     out = build_reply("!record", rt)
     assert out.startswith("Cada set up por separado")
     assert "principales" not in out and "GANARON" not in out          # never added together
-    assert "**Set up 1 · FVG 15**" in out and "**Set up 2 · APERTURA**" in out
+    assert "**Set up 1 · FVG 15**" in out and "**Set up 2 · APERTURA**" not in out  # retired
+    assert out.splitlines()[-1].startswith("_Apagados: 2, 3, 4")
     assert build_reply("!récord", rt) == out
     trades = build_reply("!trades", rt)
     assert "$" in trades and not re.search(r"\d(\.\d+)?R\b", trades)
@@ -140,7 +141,9 @@ def test_day_message_says_plainly_who_won_and_who_lost():
         {"id": "orbit", "bot": "ORBIT", "kind": "main", "setup": 2, "current": "v3",
          "setup_label": "Set up 2 · APERTURA", "position": "5 MNQ"},
         {"id": "orbit:apertura_30m", "bot": "ORBIT", "kind": "variant", "setup": 6,
-         "name": "Set up 6 · APERTURA 30", "enabled": True}],
+         "name": "Set up 6 · APERTURA 30", "enabled": True},
+        {"id": "ghost:zonas_1m_calma", "bot": "GHOST", "kind": "variant", "setup": 12,
+         "name": "Set up 12 · FVG 1 CALMA", "enabled": True, "retired": True}],
         "trades": [
         {"src": "ghost", "version": "v2", "day": "2026-10-05", "net_usd": 999.0, "pts": 99,
          "closed_at": T.format("10:00")},                           # old version: not Set up 1
@@ -157,9 +160,10 @@ def test_day_message_says_plainly_who_won_and_who_lost():
     assert text.startswith("Cada set up por separado")
     assert "principales" not in text and "GANARON" not in text and "Mejor de hoy" not in text
     lines = text.splitlines()
-    assert len(lines) == 2 + 5                                         # one line per set up
+    assert len(lines) == 2 + 4 + 2                  # one line per set up on, then the off ones
     assert "✅ **Set up 1 · FVG 15** — hoy **GANÓ +$290** (1 trade) · total −$65" in lines  # v4 only
     assert lines.index("➖ **Set up 2 · APERTURA** — hoy sin trades") == 3   # number order
     assert "🛑 **Set up 3 · FVG 1 DÍA** — hoy **PERDIÓ −$120** (1 trade) · total −$120" in lines
-    assert "⚪ Set up 8 · CLÁSICO — apagado" in lines
+    assert "CLÁSICO" not in text and "CALMA" not in text              # off: no line of their own
+    assert lines[-1] == "_Apagados: 8, 12_"
     assert "✅ **Set up 6 · APERTURA 30** — hoy **GANÓ +$400**" in text
