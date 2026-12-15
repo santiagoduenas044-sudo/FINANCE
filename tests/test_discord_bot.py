@@ -79,7 +79,7 @@ def test_help_lists_every_command(cmd):
 # --------------------------------------------------------------------------- #
 # READ-ONLY — the property that makes an open command channel safe
 # --------------------------------------------------------------------------- #
-@pytest.mark.parametrize("cmd", ["!status", "!estado", "!trades", "!why",
+@pytest.mark.parametrize("cmd", ["!status", "!estado", "!trades", "!why", "!mail",
                                  "!mercado", "!help", "!ayuda"])
 def test_no_command_mutates_the_runtime(cmd):
     rt = _Runtime(tracker=_closed_tracker(),

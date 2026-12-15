@@ -49,6 +49,7 @@ _ALIASES = {
     "!versiculo": "verse", "!versículo": "verse", "!palabra": "verse",
     "!dato": "fact", "!curioso": "fact",
     "!setups": "setups", "!setup": "setups", "!sets": "setups",
+    "!mail": "mail", "!correo": "mail", "!email": "mail", "!reporte": "mail",
     "!help": "help", "!ayuda": "help",
 }
 
@@ -60,6 +61,7 @@ HELP = (
     "`!why` / `!mercado` — qué está viendo el bot ahora y por qué\n"
     "`!setups` — todos los set ups: prendido o apagado, qué hace, hoy y total\n"
     "`!orbit` — el bot ORBIT (estrategia APERTURA): caja de hoy, trade abierto y récord\n"
+    "`!mail` / `!correo` — te manda a tu correo el PDF con todos los trades y un Excel\n"
     "`!versiculo` — la palabra del día · `!dato` — un dato curioso\n"
     "`!help` / `!ayuda` — esta lista"
 )
@@ -182,7 +184,14 @@ def _setups(runtime) -> str:
     return setups_text(overview(runtime).get("setups") or [])
 
 
-_HANDLERS = {"setups": _setups, "status": _status, "trades": _trades, "why": _why, "record": _record,
+def _mail(runtime) -> str:
+    """Sends the record to the owner's own address (output/mailer.py). It
+    only reads the trades: nothing in the bot changes."""
+    from .mailer import send_report
+    return send_report(runtime)
+
+
+_HANDLERS = {"mail": _mail, "setups": _setups, "status": _status, "trades": _trades, "why": _why, "record": _record,
              "orbit": _orbit, "verse": _verse, "fact": _fact, "help": lambda _rt: HELP}
 
 
@@ -289,7 +298,8 @@ def start_command_bot(runtime, *, logger: logging.Logger | None = None
                 if command_of(message.content):
                     STATUS["other_channel"] += 1      # typed in a channel it ignores
                 return
-            reply = build_reply(message.content, runtime)
+            # in a thread: !mail builds a PDF and talks to the mail server
+            reply = await asyncio.to_thread(build_reply, message.content, runtime)
             if reply:
                 STATUS["answered"] += 1
                 STATUS["last_command_at"] = pd.Timestamp.now(tz="UTC").isoformat()

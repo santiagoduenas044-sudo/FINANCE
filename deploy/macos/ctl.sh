@@ -227,6 +227,37 @@ PYEOF
       *) echo "uso: bash deploy/macos/ctl.sh orbit <on|off|restart|status|logs|probar [discord] [DESDE [HASTA]] [detalle]>";;
     esac
     ;;
+  correo)
+    # El récord por correo (!mail en Discord). La contraseña es una
+    # "contraseña de aplicación" de Gmail: se escribe aquí y va solo a .env.
+    cd "$REPO_DIR"
+    if [ "${2:-}" = "probar" ]; then
+      PYTHONPATH="$REPO_DIR" "$REPO_DIR/.venv/bin/python" scripts/correo.py; exit 0
+    fi
+    cat <<'TXT'
+Reporte por correo (!mail en Discord).
+Gmail pide una "contraseña de aplicación" (no tu contraseña normal):
+ 1. Tu cuenta de Google necesita la verificación en 2 pasos prendida.
+ 2. Abre https://myaccount.google.com/apppasswords
+ 3. Nombre: GHOST -> Crear. Copia las 16 letras que salen.
+TXT
+    printf "Tu correo de Gmail (el que manda): "; IFS= read -r _user || true
+    _user="$(printf '%s' "${_user:-}" | tr -d '[:space:]')"
+    printf "Contraseña de aplicación (no se ve al escribir): "; IFS= read -rs _pw || true; echo
+    _pw="$(printf '%s' "${_pw:-}" | tr -d '[:space:]')"
+    printf "¿A qué correo llega? (Enter = el mismo): "; IFS= read -r _to || true
+    _to="$(printf '%s' "${_to:-}" | tr -d '[:space:]')"
+    if [ -z "$_user" ] || [ -z "$_pw" ]; then echo "Falta el correo o la contraseña; no cambié nada."; exit 1; fi
+    touch "$REPO_DIR/.env"
+    grep -v -E '^[[:space:]]*(export[[:space:]]+)?MAIL_(USER|PASSWORD|TO)=' "$REPO_DIR/.env" > "$REPO_DIR/.env.tmp" || true
+    { printf 'MAIL_USER=%s\n' "$_user"; printf 'MAIL_PASSWORD=%s\n' "$_pw";
+      [ -n "$_to" ] && printf 'MAIL_TO=%s\n' "$_to"; } >> "$REPO_DIR/.env.tmp"
+    mv "$REPO_DIR/.env.tmp" "$REPO_DIR/.env"; chmod 600 "$REPO_DIR/.env"
+    launchctl kickstart -k "$DOMAIN/$LABEL" 2>/dev/null || true
+    echo "Guardado y bot reiniciado. Mando un correo de prueba…"
+    PYTHONPATH="$REPO_DIR" "$REPO_DIR/.venv/bin/python" scripts/correo.py
+    echo "Desde ahora escribe !mail en Discord y te llega el reporte."
+    ;;
   auditoria)
     # Todos los trades de todos los set ups en un archivo para revisar (sin secretos).
     cd "$REPO_DIR" && PYTHONPATH="$REPO_DIR" "$REPO_DIR/.venv/bin/python" scripts/auditoria.py
@@ -270,6 +301,6 @@ PYEOF
     esac
     ;;
   *)
-    echo "usage: bash deploy/macos/ctl.sh <start|stop|restart|status|logs|health|update|autostart on|off|discord [comandos]|nube <IP>|llave|volver|ghost porque|probar|orbit on|off|status|logs|web on|off|usuario|auditoria>" >&2
+    echo "usage: bash deploy/macos/ctl.sh <start|stop|restart|status|logs|health|update|autostart on|off|discord [comandos]|nube <IP>|llave|volver|ghost porque|probar|orbit on|off|status|logs|web on|off|usuario|auditoria|correo [probar]>" >&2
     exit 2;;
 esac
