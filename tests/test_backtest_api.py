@@ -49,3 +49,39 @@ def test_backtest_runs_from_the_dashboard(tmp_path):
     assert {"equity", "policies", "trades", "by_hour"} <= set(full)
     assert "3 en TP1 · 1 al final · 1 runner" in full["targets"]      # the runner split
     assert client.get("/api/backtest/runs/..%2Fetc").status_code == 404
+
+
+def test_backtest_of_one_set_up_uses_its_own_rules(tmp_path):
+    client, mgr = _app(tmp_path)
+    sus = client.get("/api/backtest/options").json()["setups"]
+    numbers = [s["setup"] for s in sus]
+    assert numbers[0] == 1 and 20 in numbers and 5 in numbers
+    assert 4 not in numbers                               # retired set ups are not offered
+
+    bad = client.post("/api/backtest/run", json={"symbol": "ES", "data": "SAMPLE",
+                                                  "start": "2026-06-10", "end": "2026-06-10",
+                                                  "setup": 4})
+    assert bad.status_code == 400
+
+    r = client.post("/api/backtest/run", json={"symbol": "ES", "data": "SAMPLE",
+                                                "start": "2026-06-10", "end": "2026-06-10",
+                                                "setup": 20})
+    assert r.status_code == 200 and r.json()["strategy"] == "Set up 20 · FVG 15 TIEMPO"
+    assert "--setup" in mgr.proc.args and "20" in mgr.proc.args
+    deadline = time.time() + 240
+    while mgr.running() and time.time() < deadline:
+        time.sleep(1)
+    st = client.get("/api/backtest/status").json()
+    assert st["state"] == "done", st
+    meta = client.get("/api/backtest/runs").json()["runs"][0]["meta"]
+    assert meta["strategy"] == "Set up 20 · FVG 15 TIEMPO" and meta["setup"] == 20
+
+
+def test_set_up_rules_reach_the_replay():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("audit", ROOT / "scripts" / "audit_real_data.py")
+    audit = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(audit)
+    s20 = audit.setup_spec(20)
+    assert s20["strategy"] == "zones" and s20["overrides"]["ghost"]["time_exit_minutes"] == 90
+    assert audit.setup_spec(1)["overrides"] is None

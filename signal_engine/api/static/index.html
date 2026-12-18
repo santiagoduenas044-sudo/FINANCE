@@ -1002,7 +1002,7 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
         <div class="pb">
           <form class="btform" id="bt-form">
             <label>Datos <select id="bt-data"></select></label>
-            <label>Estrategia <select id="bt-strategy"></select></label>
+            <label>Set up <select id="bt-strategy"></select></label>
             <label>Desde <input type="date" id="bt-start" required></label>
             <label>Hasta <input type="date" id="bt-end" required></label>
             <button type="submit" id="bt-go">CORRER</button>
@@ -2164,8 +2164,13 @@ async function btInit() {
   const ds = BT.opts.datasets;
   $("bt-data").innerHTML = ds.length ? ds.map(d => `<option value="${esc(btKey(d))}">${esc(d.symbol)} · ${esc(d.data)}
     (${esc(d.first)} → ${esc(d.last)})</option>`).join("") : `<option value="">sin datos descargados</option>`;
-  $("bt-strategy").innerHTML = BT.opts.strategies.map(s => `<option>${esc(s)}</option>`).join("");
-  const info = () => { const i = (BT.opts.strategy_info || {})[$("bt-strategy").value];
+  const sus = BT.opts.setups || [];
+  $("bt-strategy").innerHTML = sus.map(s => `<option value="setup:${s.setup}">${esc(s.label)}</option>`).join("")
+    + `<optgroup label="Estrategias sueltas">` + BT.opts.strategies.map(s => `<option>${esc(s)}</option>`).join("") + `</optgroup>`;
+  const info = () => { const v = $("bt-strategy").value;
+    const su = sus.find(s => "setup:" + s.setup === v);
+    const i = su ? { title: su.label, text: (su.about || "") + " Con sus propias reglas; el récord real no se toca." }
+      : (BT.opts.strategy_info || {})[v];
     $("bt-info").innerHTML = i ? `<b>${esc(i.title)}</b><br>${esc(i.text)}` : ""; };
   $("bt-strategy").onchange = info; info();
   const best = ds.find(d => d.data === "DATABENTO") || ds[0];
@@ -2252,7 +2257,8 @@ $("bt-form").addEventListener("submit", async e => {
     const r = await fetch("/api/backtest/run", { method: "POST",
       headers: { "Content-Type": "application/json", ...(TOKEN ? { Authorization: "Bearer " + TOKEN } : {}) },
       body: JSON.stringify({ symbol, data, start: $("bt-start").value, end: $("bt-end").value,
-        strategy: $("bt-strategy").value }) });
+        ...($("bt-strategy").value.startsWith("setup:")
+          ? { setup: Number($("bt-strategy").value.slice(6)) } : { strategy: $("bt-strategy").value }) }) });
     const j = await r.json();
     if (!r.ok) $("bt-note").textContent = "⚠ " + (j.detail || r.status);
     else BT.status = j;

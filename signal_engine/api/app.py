@@ -619,6 +619,7 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
     @app.get("/api/backtest/options")
     def backtest_options() -> dict:
         return {"datasets": backtests.datasets(), "strategies": backtests.strategies(),
+                "setups": backtests.setups(),
                 "strategy_info": {k: {"title": t, "text": d}
                                   for k, (t, d) in STRATEGY_INFO.items()}}
 
@@ -630,11 +631,17 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
     async def backtest_run(request: Request) -> dict:
         body = await request.json()
         try:
+            setup = body.get("setup")
+            setup = int(setup) if setup not in (None, "") else None
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="Set up no válido.")
+        try:
             return backtests.start(symbol=str(body.get("symbol", "NQ")),
                                    data=str(body.get("data", "")),
                                    start=str(body.get("start", "")),
                                    end=str(body.get("end", "")),
-                                   strategy=str(body.get("strategy", "zones")))
+                                   strategy=str(body.get("strategy", "zones")),
+                                   setup=setup)
         except BacktestError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
 

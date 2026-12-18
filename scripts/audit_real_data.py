@@ -119,8 +119,8 @@ def _progress(path: str | None, **fields) -> None:
 
 def replay(symbol: str, provider: CsvProvider, contract: str, strategy: str | None,
            start: str | None = None, end: str | None = None,
-           progress_file: str | None = None):
-    cfg = EngineConfig.load(strategy=strategy)
+           progress_file: str | None = None, overrides: dict | None = None):
+    cfg = EngineConfig.load(strategy=strategy, overrides=overrides)
     reg = ContractRegistry.load()
     de = DataEngine(cfg, reg)
     tf_all = de.build_timeframes(de.load_contract(provider, symbol, contract))
@@ -644,6 +644,21 @@ def summary(symbol, cfg, strategy, contract, steps, tracker, candidates, decisio
     }
 
 
+def setup_spec(number: int) -> dict:
+    """Strategy + rule changes of "Set up N" (1 = GHOST itself, the others
+    from config/shadows.yaml), so a past period replays with its own rules."""
+    if number == 1:
+        from signal_engine.versions import main_setup_label
+        return {"strategy": os.environ.get("BOT_STRATEGY", DEFAULT_STRATEGY),
+                "overrides": None, "label": main_setup_label("GHOST")}
+    from signal_engine.runtime.shadows import load_specs
+    for sp in load_specs("ghost"):
+        if sp.setup == number:
+            return {"strategy": sp.strategy or "legacy", "overrides": sp.overrides or None,
+                    "label": sp.label}
+    raise SystemExit(f"No existe el Set up {number} de GHOST")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--symbol", default="NQ", choices=sorted(TICKERS))
@@ -658,7 +673,13 @@ def main() -> None:
     ap.add_argument("--end", help="replay hasta YYYY-MM-DD, inclusive")
     ap.add_argument("--json-out", help="guardar el resumen en JSON (dashboard)")
     ap.add_argument("--progress-file", help="JSON de avance mientras corre (dashboard)")
+    ap.add_argument("--setup", type=int,
+                    help="las reglas de un set up de config/shadows.yaml (1 = GHOST)")
     a = ap.parse_args()
+    overrides, label = None, None
+    if a.setup:
+        spec = setup_spec(a.setup)
+        a.strategy, overrides, label = spec["strategy"], spec["overrides"], spec["label"]
     strategy = None if a.strategy in ("", "legacy") else a.strategy
 
     root = Path(a.csv_root) if a.csv_root else DATA_DIR
@@ -666,7 +687,8 @@ def main() -> None:
         print(f"Descargando {a.days} días de {TICKERS[a.symbol]} a 1 minuto...", file=sys.stderr)
         print(f"  guardado en {download(a.symbol, a.days).relative_to(ROOT)}", file=sys.stderr)
     cfg, de, exec_bars, steps, tracker, cands, decisions, ideas = replay(
-        a.symbol, CsvProvider(root), a.contract, strategy, a.start, a.end, a.progress_file)
+        a.symbol, CsvProvider(root), a.contract, strategy, a.start, a.end, a.progress_file,
+        overrides)
     cost = a.cost_points if a.cost_points is not None else \
         (COST_POINTS_MICRO if cfg.ghost.trade_micro else COST_POINTS)[a.symbol]
     _progress(a.progress_file, stage="shadow", pct=1.0)
@@ -674,8 +696,10 @@ def main() -> None:
     report(a.symbol, cfg, exec_bars, steps, tracker, cands, decisions, rows, cost, ideas,
            shadow_path=Path(a.json_out).with_suffix(".shadow.csv") if a.json_out else None)
     if a.json_out:
-        data = summary(a.symbol, cfg, a.strategy, a.contract, steps, tracker, cands,
+        data = summary(a.symbol, cfg, label or a.strategy, a.contract, steps, tracker, cands,
                        decisions, rows, cost, ideas)
+        if label:
+            data["meta"]["setup"] = a.setup
         Path(a.json_out).parent.mkdir(parents=True, exist_ok=True)
         Path(a.json_out).write_text(json.dumps(_json_safe(data)))
     _progress(a.progress_file, stage="done", pct=1.0)

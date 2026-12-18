@@ -54,6 +54,18 @@ class BacktestManager:
     def strategies(self) -> list[str]:
         return sorted(p.stem for p in STRATEGIES_DIR.glob("*.yaml")) + ["legacy"]
 
+    def setups(self) -> list[dict]:
+        """The GHOST set ups that still run (Set up 1 and the shadows not
+        retired), so a past period can be replayed with each one's rules."""
+        from ..runtime.shadows import load_specs
+        from ..versions import main_setup_label
+        out = [{"setup": 1, "label": main_setup_label("GHOST"),
+                "about": "La estrategia de GHOST tal cual."}]
+        for sp in sorted(load_specs("ghost"), key=lambda x: x.setup or 0):
+            if sp.setup and not sp.retired:
+                out.append({"setup": sp.setup, "label": sp.label, "about": sp.about})
+        return out
+
     def datasets(self) -> list[dict]:
         """1-minute CSVs under market_data/<SYMBOL>/<SOURCE>_1m.csv with their
         date range (first and last line only — the file can be 100 MB)."""
@@ -69,7 +81,7 @@ class BacktestManager:
 
     # ------------------------------------------------------------------ #
     def start(self, *, symbol: str, data: str, start: str, end: str,
-              strategy: str) -> dict:
+              strategy: str, setup: int | None = None) -> dict:
         if self.running():
             raise BacktestError("Ya hay un backtest corriendo; espera o cancélalo.")
         if symbol not in _SYMBOLS:
@@ -78,7 +90,12 @@ class BacktestManager:
             raise BacktestError("Fuente de datos no válida.")
         if not (_DATE.match(start or "") and _DATE.match(end or "")) or start > end:
             raise BacktestError("Fechas no válidas (AAAA-MM-DD, desde ≤ hasta).")
-        if strategy not in self.strategies():
+        if setup is not None:
+            label = next((x["label"] for x in self.setups() if x["setup"] == setup), None)
+            if label is None:
+                raise BacktestError(f"No existe el Set up {setup} (o está retirado).")
+            strategy = label
+        elif strategy not in self.strategies():
             raise BacktestError(f"Estrategia desconocida: {strategy}")
         if not (self.root / "market_data" / symbol / f"{data}_1m.csv").exists():
             raise BacktestError(f"No hay datos {data} de {symbol}; descárgalos primero.")
@@ -89,8 +106,9 @@ class BacktestManager:
                            self.dir / f"{run_id}.log")
         cmd = [self.python, "scripts/audit_real_data.py", "--offline",
                "--csv-root", str(self.root / "market_data"), "--symbol", symbol,
-               "--contract", data, "--start", start, "--end", end, "--strategy", strategy,
+               "--contract", data, "--start", start, "--end", end,
                "--json-out", str(out), "--progress-file", str(prog)]
+        cmd += ["--setup", str(setup)] if setup is not None else ["--strategy", strategy]
         env = {**os.environ, "PYTHONPATH": str(self.root)}
         with open(logf, "w") as log:
             self.proc = subprocess.Popen(
