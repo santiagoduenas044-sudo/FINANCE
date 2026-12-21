@@ -1,0 +1,59 @@
+"""COSECHA (scripts/portafolio.py): monthly contributions, base + swing opportunities."""
+import importlib.util
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("portafolio", ROOT / "scripts" / "portafolio.py")
+pf = importlib.util.module_from_spec(spec)
+sys.modules["portafolio"] = pf          # dataclasses look their module up
+spec.loader.exec_module(pf)
+
+
+def _bars(seed, drift=0.0006, n=1500):
+    rng = np.random.default_rng(seed)
+    days = pd.bdate_range("2018-01-01", periods=n)
+    close = 100 * np.exp(np.cumsum(rng.normal(drift, 0.015, n)))
+    open_ = close * np.exp(rng.normal(0, 0.004, n))
+    high = np.maximum(open_, close) * (1 + np.abs(rng.normal(0, 0.006, n)))
+    low = np.minimum(open_, close) * (1 - np.abs(rng.normal(0, 0.006, n)))
+    return pd.DataFrame({"open": open_, "high": high, "low": low, "close": close}, index=days)
+
+
+def _data():
+    return {t: _bars(i) for i, t in enumerate(pf.ETFS + pf.STOCKS)}
+
+
+def test_every_dollar_is_accounted_for():
+    data = _data()
+    r = pf.simulate(data, "2019-01-01", None, 125.0, 0.68, "QQQ")
+    months = len({(d.year, d.month) for d, *_ in r.days})
+    assert r.days[-1][2] == 125.0 * months                  # contributed
+    assert r.trades, "no opportunity in 5 years of a rising market"
+    for t in r.trades:
+        assert t.usd >= 20 - 1e-9 and t.stop < t.entry < t.target
+        assert 0.03 - 1e-9 <= (t.entry - t.stop) / t.entry <= 0.10 + 1e-9
+        assert t.exit_day >= t.entry_day
+    assert len({t.ticker for t in r.trades if t.why == "abierta"}) <= 2
+
+
+def test_buy_every_month_benchmark_has_no_trades():
+    data = _data()
+    r = pf.simulate(data, "2019-01-01", None, 125.0, 0.68, "QQQ", opportunities=False)
+    assert not r.trades
+    qqq = data["QQQ"].loc["2019-01-01":]
+    first = [d for i, d in enumerate(qqq.index) if i == 0 or d.month != qqq.index[i - 1].month]
+    shares = sum(125.0 / (qqq.at[d, "close"] * (1 + pf.SLIP)) for d in first)
+    assert abs(r.days[-1][1] - shares * qqq["close"].iloc[-1]) < 1e-6
+
+
+def test_report_reads_well():
+    data = _data()
+    runs = pf.run_all(data, "2019-01-01", None, 125.0, 0.68, "QQQ")
+    text = pf.report(runs, "TODO") + "\n" + pf.trades_report(runs[0])
+    assert "solo QQQ cada mes" in text and "oportunidades:" in text and "por año" in text
+    s = pf.stats(runs[1])
+    assert -1 < s["dd"] <= 0 and s["contributed"] > 0

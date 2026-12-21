@@ -258,6 +258,11 @@ TXT
     PYTHONPATH="$REPO_DIR" "$REPO_DIR/.venv/bin/python" scripts/correo.py
     echo "Desde ahora escribe !mail en Discord y te llega el reporte."
     ;;
+  portafolio)
+    # COSECHA: $X a month into a base ETF + swing opportunities, on daily bars,
+    # against simply buying QQQ / VOO every month (paper only, no orders)
+    shift 1
+    cd "$REPO_DIR" && PYTHONPATH="$REPO_DIR" "$REPO_DIR/.venv/bin/python" scripts/portafolio.py "$@";;
   auditoria)
     # Todos los trades de todos los set ups en un archivo para revisar (sin secretos).
     cd "$REPO_DIR" && PYTHONPATH="$REPO_DIR" "$REPO_DIR/.venv/bin/python" scripts/auditoria.py
@@ -301,6 +306,6 @@ TXT
     esac
     ;;
   *)
-    echo "usage: bash deploy/macos/ctl.sh <start|stop|restart|status|logs|health|update|autostart on|off|discord [comandos]|nube <IP>|llave|volver|ghost porque|probar|orbit on|off|status|logs|web on|off|usuario|auditoria|correo [probar]>" >&2
+    echo "usage: bash deploy/macos/ctl.sh <start|stop|restart|status|logs|health|update|autostart on|off|discord [comandos]|nube <IP>|llave|volver|ghost porque|probar|orbit on|off|status|logs|web on|off|usuario|auditoria|portafolio [--aporte N]|correo [probar]>" >&2
     exit 2;;
 esac
