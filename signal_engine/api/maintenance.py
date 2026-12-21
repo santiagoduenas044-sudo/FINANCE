@@ -18,7 +18,8 @@ from pathlib import Path
 
 _ID = re.compile(r"^[0-9A-Za-z_-]{1,64}$")
 _REPORTS = {"summary": ("scripts/backtest_summary.py", ".json"),
-            "filters": ("scripts/edge_finder.py", ".shadow.csv")}
+            "filters": ("scripts/edge_finder.py", ".shadow.csv"),
+            "fondeo": ("scripts/fondeo.py", ".json")}
 
 
 class MaintenanceError(ValueError):

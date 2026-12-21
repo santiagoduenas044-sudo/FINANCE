@@ -1049,7 +1049,8 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
         <div class="pb" id="bt-head"></div>
         <div class="pb" style="display:flex;gap:8px;flex-wrap:wrap;padding-top:0">
           <button class="pbtn" id="bt-rep-summary" type="button">Ver resumen completo</button>
-          <button class="pbtn" id="bt-rep-filters" type="button">Buscar filtros (prueba a ciegas)</button></div>
+          <button class="pbtn" id="bt-rep-filters" type="button">Buscar filtros (prueba a ciegas)</button>
+          <button class="pbtn" id="bt-rep-fondeo" type="button">Calculadora de fondeo</button></div>
         <div class="pb" id="bt-report-wrap" hidden><pre class="report" id="bt-report"></pre></div>
       </div>
       <div class="grid g-4 mb" id="bt-tiles"></div>
@@ -2232,7 +2233,8 @@ async function btPoll(first = false) {
 async function btReport(kind) {
   if (!BT.sel) return;
   $("bt-report-wrap").hidden = false;
-  $("bt-report").textContent = kind === "filters" ? "Buscando filtros… (puede tardar un minuto)" : "Cargando…";
+  $("bt-report").textContent = kind === "filters" ? "Buscando filtros… (puede tardar un minuto)"
+    : kind === "fondeo" ? "Simulando una evaluación por cada día… (unos segundos)" : "Cargando…";
   try {
     $("bt-report").textContent = (await api(`/api/backtest/runs/${encodeURIComponent(BT.sel)}/report?kind=${kind}`)).text;
   } catch (e) {
@@ -2280,6 +2282,7 @@ $("lab-go").onclick = async () => {
 };
 $("bt-rep-summary").onclick = () => btReport("summary");
 $("bt-rep-filters").onclick = () => btReport("filters");
+$("bt-rep-fondeo").onclick = () => btReport("fondeo");
 
 async function btSelect(id) {
   BT.sel = id;
