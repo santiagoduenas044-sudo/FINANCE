@@ -276,13 +276,26 @@ def trades_report(r: Result) -> str:
 
 
 def run_all(data: dict, start: str, end: str | None, aporte: float, base_pct: float,
-            base_etf: str) -> list[Result]:
+            base_etf: str, extra: dict | None = None) -> list[Result]:
+    """The bot, the two easy ways, and every --comparar ETF bought each month
+    (alone in its own data, so the bot never trades it)."""
+    others = []
+    for t, df in (extra or {}).items():
+        part = df.loc[start:end]
+        if len(part) < 2:
+            continue
+        since = part.index[0]
+        name = f"solo {t} cada mes" + (f" (desde {since:%Y-%m})"
+                                       if since > pd.Timestamp(start) + pd.Timedelta(days=10) else "")
+        others.append(simulate({t: df}, start, end, aporte, base_pct, t,
+                               opportunities=False, name=name))
     return [
         simulate(data, start, end, aporte, base_pct, base_etf, name="COSECHA (bot)"),
         simulate(data, start, end, aporte, base_pct, "QQQ", opportunities=False,
                  name="solo QQQ cada mes"),
         simulate(data, start, end, aporte, base_pct, "VOO", opportunities=False,
                  name="solo VOO cada mes"),
+        *others,
     ]
 
 
@@ -296,19 +309,23 @@ def main() -> int:
     ap.add_argument("--corte", default="2021-01-01",
                     help="prueba justa: la regla debe ganar antes Y después de esta fecha")
     ap.add_argument("--offline", action="store_true", help="usar los CSV ya bajados")
+    ap.add_argument("--comparar", default="",
+                    help="ETFs para comparar comprándolos cada mes, p.ej. SMH,ARKK,NANC,KRUZ,BOTZ")
     a = ap.parse_args()
 
     data = load(ETFS + STOCKS, a.offline)
+    wanted = [t.strip().upper() for t in a.comparar.split(",") if t.strip()]
+    extra = {t: (data[t] if t in data else load([t], a.offline)[t]) for t in wanted}
     print(f"\nCOSECHA · ${a.aporte:,.0f} al mes · {a.base:.0%} a {a.base_etf} y "
           f"{1 - a.base:.0%} para oportunidades · {a.desde} → {a.hasta or 'hoy'}\n")
-    full = run_all(data, a.desde, a.hasta, a.aporte, a.base, a.base_etf)
+    full = run_all(data, a.desde, a.hasta, a.aporte, a.base, a.base_etf, extra)
     print(report(full, "TODO EL PERÍODO"))
     print(trades_report(full[0]))
     before = pd.Timestamp(a.corte) - pd.Timedelta(days=1)
     for title, s, e in ((f"PRIMERA MITAD (hasta {before:%Y-%m-%d})", a.desde, f"{before:%Y-%m-%d}"),
                         (f"SEGUNDA MITAD (desde {a.corte})", a.corte, a.hasta)):
         print()
-        runs = run_all(data, s, e, a.aporte, a.base, a.base_etf)
+        runs = run_all(data, s, e, a.aporte, a.base, a.base_etf, extra)
         print(report(runs, title))
         print(trades_report(runs[0]))
     print("\nEn papel, con dividendos reinvertidos, sin comisiones y 0.05 % de "

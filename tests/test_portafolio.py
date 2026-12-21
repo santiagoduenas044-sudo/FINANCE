@@ -57,3 +57,11 @@ def test_report_reads_well():
     assert "solo QQQ cada mes" in text and "oportunidades:" in text and "por año" in text
     s = pf.stats(runs[1])
     assert -1 < s["dd"] <= 0 and s["contributed"] > 0
+
+
+def test_compared_etfs_are_bought_each_month_and_never_traded():
+    data = _data()
+    late = _bars(99).loc["2021-03-01":]                  # an ETF that started later
+    runs = pf.run_all(data, "2019-01-01", None, 125.0, 0.68, "QQQ", {"NANC": late})
+    assert runs[-1].name == "solo NANC cada mes (desde 2021-03)" and not runs[-1].trades
+    assert all(t.ticker != "NANC" for t in runs[0].trades)
