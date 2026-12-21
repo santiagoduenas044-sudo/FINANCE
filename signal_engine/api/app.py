@@ -632,7 +632,8 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
         body = await request.json()
         try:
             setup = body.get("setup")
-            setup = int(setup) if setup not in (None, "") else None
+            setup = None if setup in (None, "") else \
+                "todos" if setup == "todos" else int(setup)
         except (TypeError, ValueError):
             raise HTTPException(status_code=400, detail="Set up no válido.")
         try:

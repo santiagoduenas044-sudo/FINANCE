@@ -2165,11 +2165,13 @@ async function btInit() {
   $("bt-data").innerHTML = ds.length ? ds.map(d => `<option value="${esc(btKey(d))}">${esc(d.symbol)} · ${esc(d.data)}
     (${esc(d.first)} → ${esc(d.last)})</option>`).join("") : `<option value="">sin datos descargados</option>`;
   const sus = BT.opts.setups || [];
-  $("bt-strategy").innerHTML = sus.map(s => `<option value="setup:${s.setup}">${esc(s.label)}</option>`).join("")
+  $("bt-strategy").innerHTML = (sus.length > 1 ? `<option value="setup:todos">Todos los set ups (uno tras otro)</option>` : "")
+    + sus.map(s => `<option value="setup:${s.setup}">${esc(s.label)}</option>`).join("")
     + `<optgroup label="Estrategias sueltas">` + BT.opts.strategies.map(s => `<option>${esc(s)}</option>`).join("") + `</optgroup>`;
   const info = () => { const v = $("bt-strategy").value;
     const su = sus.find(s => "setup:" + s.setup === v);
-    const i = su ? { title: su.label, text: (su.about || "") + " Con sus propias reglas; el récord real no se toca." }
+    const i = v === "setup:todos" ? { title: "Todos los set ups", text: "Corre " + sus.map(s => s.label.split(" · ")[0]).join(", ")
+        + " uno tras otro, solos. Cada resultado queda guardado aparte en Resultados. El récord real no se toca." } : su ? { title: su.label, text: (su.about || "") + " Con sus propias reglas; el récord real no se toca." }
       : (BT.opts.strategy_info || {})[v];
     $("bt-info").innerHTML = i ? `<b>${esc(i.title)}</b><br>${esc(i.text)}` : ""; };
   $("bt-strategy").onchange = info; info();
@@ -2202,11 +2204,13 @@ function btEstimate() {
 }
 
 async function btPoll(first = false) {
-  const prev = BT.status?.state;
+  const prev = BT.status?.state, prevId = BT.status?.id;
   try { BT.status = await api("/api/backtest/status"); } catch { return; }
-  if (first || (prev === "running" && BT.status.state !== "running")) {
+  if (first || (prev === "running" && BT.status.state !== "running")
+      || (prevId && BT.status.id && prevId !== BT.status.id)) {
     try { BT.runs = (await api("/api/backtest/runs")).runs || []; } catch { BT.runs = []; }
-    if (BT.runs.length && (first ? !BT.sel : BT.status.state === "done")) await btSelect(BT.runs[0].id);
+    if (BT.runs.length && (first ? !BT.sel : BT.status.state === "done" || prevId !== BT.status.id))
+      await btSelect(BT.runs[0].id);
   }
 }
 
@@ -2258,7 +2262,8 @@ $("bt-form").addEventListener("submit", async e => {
       headers: { "Content-Type": "application/json", ...(TOKEN ? { Authorization: "Bearer " + TOKEN } : {}) },
       body: JSON.stringify({ symbol, data, start: $("bt-start").value, end: $("bt-end").value,
         ...($("bt-strategy").value.startsWith("setup:")
-          ? { setup: Number($("bt-strategy").value.slice(6)) } : { strategy: $("bt-strategy").value }) }) });
+          ? { setup: $("bt-strategy").value === "setup:todos" ? "todos" : Number($("bt-strategy").value.slice(6)) }
+          : { strategy: $("bt-strategy").value }) }) });
     const j = await r.json();
     if (!r.ok) $("bt-note").textContent = "⚠ " + (j.detail || r.status);
     else BT.status = j;
@@ -2328,9 +2333,10 @@ function renderBacktest() {
     $("bt-fill").style.width = ((p.pct || 0) * 100).toFixed(1) + "%";
     const pct = ((p.pct || 0) * 100).toFixed(0);
     const eta = p.pct > 0.02 ? Math.round(st.elapsed * (1 - p.pct) / p.pct / 60) : null;
-    $("bt-note").textContent = p.stage === "shadow" ? "Comparando reglas de stop…"
+    const q = st.queue_total ? `${st.strategy} (${(st.queue_done || 0) + 1} de ${st.queue_total}) · ` : "";
+    $("bt-note").textContent = q + (p.stage === "shadow" ? "Comparando reglas de stop…"
       : `${pct}% · ${p.at || "cargando datos…"} · ${p.trades ?? 0} trades · ${Math.round(st.elapsed / 60)} min`
-        + (eta != null ? ` · faltan ≈ ${eta} min` : "");
+        + (eta != null ? ` · faltan ≈ ${eta} min` : ""));
   } else if (st.state === "failed") {
     $("bt-note").textContent = "⚠ Falló: " + (st.log_tail || []).slice(-2).join(" ");
   }

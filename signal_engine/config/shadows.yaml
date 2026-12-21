@@ -175,6 +175,29 @@ ghost:
       ghost:
         follow_plan: true
 
+  # 19-dic: the 7-year backtest (2020-2026) said the best stop rule for Set up 1
+  # is "stop to entry once the trade is half a stop in favour"
+  - id: zonas_15m_2
+    setup: 22
+    vs: 1                      # copia del Set up 1
+    name: "FVG 15 2.0"
+    about: "El Set up 1 tal cual, con una mejora: cuando el trade va medio stop a favor, el stop pasa a la entrada y ya no puede perder. Fue la mejor regla en 7 años de backtest (2020–2026)."
+    strategy: zones
+    overrides:
+      ghost:
+        be_trigger_r: 0.5
+
+  - id: zonas_15m_plan_2
+    setup: 23
+    vs: 21                     # copia del Set up 21
+    name: "FVG 15 PLAN 2.0"
+    about: "El Set up 21 tal cual (solo hacia donde dice el plan de las 9:00), con una mejora: cuando el trade va medio stop a favor, el stop pasa a la entrada y ya no puede perder. En el backtest 2020–2026 del Set up 21 fue la mejor regla."
+    strategy: zones
+    overrides:
+      ghost:
+        follow_plan: true
+        be_trigger_r: 0.5
+
   - id: zonas_15m_fijo
     setup: 9
     name: "FVG 15 FIJO"

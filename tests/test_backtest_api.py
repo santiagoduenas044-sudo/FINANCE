@@ -85,3 +85,27 @@ def test_set_up_rules_reach_the_replay():
     s20 = audit.setup_spec(20)
     assert s20["strategy"] == "zones" and s20["overrides"]["ghost"]["time_exit_minutes"] == 90
     assert audit.setup_spec(1)["overrides"] is None
+
+
+def test_all_set_ups_run_one_after_the_other(tmp_path):
+    client, mgr = _app(tmp_path)
+    sus = client.get("/api/backtest/options").json()["setups"]
+    assert any(s["label"] == "Set up 22 · FVG 15 2.0" for s in sus)
+    r = client.post("/api/backtest/run", json={"symbol": "ES", "data": "SAMPLE",
+                                                "start": "2026-06-10", "end": "2026-06-10",
+                                                "setup": "todos"})
+    assert r.status_code == 200
+    st = r.json()
+    assert st["state"] == "running" and st["queue_total"] == len(sus)
+    # never two at a time: a second run is refused while the queue goes on
+    again = client.post("/api/backtest/run", json={"symbol": "ES", "data": "SAMPLE",
+                                                    "start": "2026-06-10", "end": "2026-06-10",
+                                                    "setup": 1})
+    assert again.status_code == 400
+    deadline = time.time() + 600
+    while (mgr.running() or mgr.queue) and time.time() < deadline:
+        time.sleep(1)
+    st = client.get("/api/backtest/status").json()
+    assert st["state"] == "done" and st["queue_done"] == len(sus), st
+    names = {r["meta"]["strategy"] for r in client.get("/api/backtest/runs").json()["runs"]}
+    assert names == {s["label"] for s in sus}

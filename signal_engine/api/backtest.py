@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -49,6 +50,10 @@ class BacktestManager:
         self.python = python or sys.executable
         self.proc: subprocess.Popen | None = None
         self.current: dict | None = None
+        # "Todos los set ups": the ones still to run, one after the other
+        self.queue: list[int] = []
+        self.queue_total = 0
+        self._lock = threading.RLock()
 
     # ------------------------------------------------------------------ #
     def strategies(self) -> list[str]:
@@ -81,8 +86,15 @@ class BacktestManager:
 
     # ------------------------------------------------------------------ #
     def start(self, *, symbol: str, data: str, start: str, end: str,
-              strategy: str, setup: int | None = None) -> dict:
-        if self.running():
+              strategy: str, setup: int | str | None = None) -> dict:
+        """One run, or with setup="todos" every running set up one after the
+        other (never at the same time: the live bot keeps the CPU)."""
+        with self._lock:
+            return self._start(symbol=symbol, data=data, start=start, end=end,
+                               strategy=strategy, setup=setup)
+
+    def _start(self, *, symbol, data, start, end, strategy, setup) -> dict:
+        if self.running() or self.queue:
             raise BacktestError("Ya hay un backtest corriendo; espera o cancélalo.")
         if symbol not in _SYMBOLS:
             raise BacktestError(f"Símbolo no válido: {symbol}")
@@ -90,6 +102,10 @@ class BacktestManager:
             raise BacktestError("Fuente de datos no válida.")
         if not (_DATE.match(start or "") and _DATE.match(end or "")) or start > end:
             raise BacktestError("Fechas no válidas (AAAA-MM-DD, desde ≤ hasta).")
+        queue: list[int] = []
+        if setup == "todos":
+            queue = [x["setup"] for x in self.setups()]
+            setup = queue.pop(0)
         if setup is not None:
             label = next((x["label"] for x in self.setups() if x["setup"] == setup), None)
             if label is None:
@@ -100,7 +116,15 @@ class BacktestManager:
         if not (self.root / "market_data" / symbol / f"{data}_1m.csv").exists():
             raise BacktestError(f"No hay datos {data} de {symbol}; descárgalos primero.")
 
-        run_id = time.strftime("%Y%m%d-%H%M%S")
+        self.queue, self.queue_total = queue, (len(queue) + 1 if queue else 0)
+        self._launch(symbol=symbol, data=data, start=start, end=end, strategy=strategy,
+                     setup=setup)
+        if self.queue:
+            threading.Thread(target=self._watch, daemon=True).start()
+        return self.status()
+
+    def _launch(self, *, symbol, data, start, end, strategy, setup) -> None:
+        run_id = time.strftime("%Y%m%d-%H%M%S") + (f"-s{setup}" if setup is not None else "")
         self.dir.mkdir(parents=True, exist_ok=True)
         out, prog, logf = (self.dir / f"{run_id}.json", self.dir / f"{run_id}.progress.json",
                            self.dir / f"{run_id}.log")
@@ -116,13 +140,36 @@ class BacktestManager:
                 # lower priority: the live bot's cycle always wins the CPU
                 preexec_fn=(lambda: os.nice(10)) if hasattr(os, "nice") else None)
         self.current = {"id": run_id, "symbol": symbol, "data": data, "start": start,
-                        "end": end, "strategy": strategy, "started": time.time()}
-        return self.status()
+                        "end": end, "strategy": strategy, "setup": setup,
+                        "started": time.time()}
+
+    def _advance(self) -> None:
+        """Start the next set up of the queue once the current one ended."""
+        with self._lock:
+            if not self.queue or self.running() or self.current is None:
+                return
+            nxt = self.queue.pop(0)
+            label = next((x["label"] for x in self.setups() if x["setup"] == nxt), None)
+            if label is None:
+                return self._advance()
+            c = self.current
+            self._launch(symbol=c["symbol"], data=c["data"], start=c["start"], end=c["end"],
+                         strategy=label, setup=nxt)
+
+    def _watch(self, every: float = 5.0) -> None:
+        while self.queue:
+            proc = self.proc
+            if proc is not None:
+                proc.wait()
+            self._advance()
+            time.sleep(every if self.queue else 0)
 
     def running(self) -> bool:
         return self.proc is not None and self.proc.poll() is None
 
     def cancel(self) -> dict:
+        with self._lock:
+            self.queue, self.queue_total = [], 0
         if self.running():
             self.proc.terminate()
             try:
@@ -132,9 +179,14 @@ class BacktestManager:
         return self.status()
 
     def status(self) -> dict:
+        self._advance()
         if self.current is None:
             return {"state": "idle"}
         cur = dict(self.current)
+        if self.queue_total:
+            cur["queue_total"] = self.queue_total
+            cur["queue_done"] = self.queue_total - len(self.queue) - (1 if self.running() else 0)
+            cur["queue_left"] = list(self.queue)
         prog = self.dir / f"{cur['id']}.progress.json"
         try:
             cur["progress"] = json.loads(prog.read_text())

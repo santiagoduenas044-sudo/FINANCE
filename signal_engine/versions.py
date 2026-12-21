@@ -123,6 +123,18 @@ STRATEGIES: list[dict] = [
      "status": "en paralelo", "shadows": ["zonas_15m_tiempo"],
      "text": "FVG 15 (Set up 1) que cierra el trade si en 90 min no avanzó un tercio del camino.",
      "lab": "Nueva (21 de oct); se mide en papel."},
+    {"code": "FVG 15 2.0", "name": "Zonas 15 min con el stop a la entrada al ir ½ stop a favor",
+     "bot": "GHOST", "status": "en paralelo", "shadows": ["zonas_15m_2"],
+     "text": "FVG 15 (Set up 1) que pasa el stop a la entrada cuando el trade va medio stop a "
+             "favor: desde ahí ya no puede perder.",
+     "lab": "Backtest 2020–sep 2026 (Set up 1): +$22 por trade con esta regla contra +$16 "
+            "sin ella, y gana 2 de cada 3 trades. Nueva (19 de dic); se mide en papel."},
+    {"code": "FVG 15 PLAN 2.0", "name": "Zonas 15 min a favor del plan, con el stop a la entrada al ir ½ stop a favor",
+     "bot": "GHOST", "status": "en paralelo", "shadows": ["zonas_15m_plan_2"],
+     "text": "FVG 15 PLAN (Set up 21) que pasa el stop a la entrada cuando el trade va medio "
+             "stop a favor.",
+     "lab": "Backtest 2020–dic 2026 (Set up 21): +$42 por trade con esta regla contra +$37 "
+            "sin ella, factor 1.21 y la menor caída. Nueva (21 de dic); se mide en papel."},
     {"code": "FVG 15 PLAN", "name": "Zonas 15 min a favor del plan del día", "bot": "GHOST",
      "status": "en paralelo", "shadows": ["zonas_15m_plan"],
      "text": "FVG 15 (Set up 1) que solo opera hacia donde dice el plan de las 9:00.",
