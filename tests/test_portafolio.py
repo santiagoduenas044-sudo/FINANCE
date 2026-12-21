@@ -65,3 +65,17 @@ def test_compared_etfs_are_bought_each_month_and_never_traded():
     runs = pf.run_all(data, "2019-01-01", None, 125.0, 0.68, "QQQ", {"NANC": late})
     assert runs[-1].name == "solo NANC cada mes (desde 2021-03)" and not runs[-1].trades
     assert all(t.ticker != "NANC" for t in runs[0].trades)
+
+
+def test_the_watch_list_takes_any_company(tmp_path):
+    f = tmp_path / "lista.txt"
+    f.write_text("# autos\nF GM  # Ford y GM\n\nsedg\n")
+    assert pf.watchlist(f) == ["F", "GM", "SEDG"]
+    assert {"F", "SEDG", "ENPH", "PLTR"} <= set(pf.watchlist())
+
+
+def test_a_missing_ticker_is_skipped_not_fatal(tmp_path, monkeypatch):
+    monkeypatch.setattr(pf, "DATA_DIR", tmp_path)
+    _bars(1).rename_axis("date").to_csv(tmp_path / "QQQ.csv")
+    out = pf.load(["QQQ", "GONE"], offline=True, required=("QQQ",))
+    assert list(out) == ["QQQ"]

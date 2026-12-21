@@ -11,13 +11,17 @@ Every month (first trading day) the contribution comes in:
   * the rest waits as cash for OPPORTUNITIES. Cash nobody used for 3 months
     goes to the base, so money is never idle for long.
 
-An opportunity (checked once a day, after the close) in an ETF or a big stock:
+An opportunity (checked once a day, after the close) in an ETF or ANY stock of
+signal_engine/config/portafolio_lista.txt (Ford, SolarEdge... add your own):
   1. uptrend: close above its 200-day average and the 50-day above the 200-day;
   2. pullback: in the last 5 days the low touched the 20-day average;
   3. bounce: today closes above yesterday's high.
 It is bought at the NEXT day's open with the waiting cash (at most 2 at a
 time, at least $20 each). Stop: below the pullback's low (3–10 % away).
 Target: 2× the stop. Time: sold after 20 trading days if neither was hit.
+When several show up the same day, the strongest of the last 6 months goes
+first. Note: the list is today's companies, so the past looks a bit better
+than it was (the ones that went bankrupt are not in it).
 
 Prices are Yahoo's daily bars adjusted for splits and dividends (total
 return), fractional shares, no commission (Hapi-like) and 0.05 % slippage per
@@ -40,6 +44,16 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "market_data" / "daily"
 ETFS = ("QQQ", "VOO", "SMH", "XLK")
 STOCKS = ("NVDA", "MSFT", "AAPL", "AMZN", "META", "GOOGL", "AVGO", "TSLA")
+LIST_FILE = ROOT / "signal_engine" / "config" / "portafolio_lista.txt"
+
+
+def watchlist(path: Path = LIST_FILE) -> list[str]:
+    """Every ticker in the list file (any company: Ford, SolarEdge...)."""
+    out = []
+    if path.exists():
+        for line in path.read_text().splitlines():
+            out += line.split("#")[0].upper().split()
+    return out
 SLIP = 0.0005
 
 
@@ -69,18 +83,26 @@ def download(ticker: str, start: str = "2013-01-01") -> pd.DataFrame:
     return out[~out.index.duplicated(keep="last")]
 
 
-def load(tickers, offline: bool) -> dict[str, pd.DataFrame]:
-    out = {}
-    for t in tickers:
+def load(tickers, offline: bool, required=()) -> dict[str, pd.DataFrame]:
+    """Saved daily CSVs (downloaded first unless --offline). A ticker that
+    cannot be read is skipped with a note, except the `required` ones."""
+    out, skipped = {}, []
+    for t in dict.fromkeys(tickers):
         f = DATA_DIR / f"{t}.csv"
-        if not offline:
-            print(f"  bajando {t}...", file=sys.stderr, flush=True)
-            df = download(t)
-            f.parent.mkdir(parents=True, exist_ok=True)
-            df.to_csv(f)
-        if not f.exists():
-            raise SystemExit(f"No hay datos de {t} (corre sin --offline una vez).")
-        out[t] = pd.read_csv(f, index_col="date", parse_dates=True)
+        try:
+            if not offline:
+                print(f"  bajando {t}...", file=sys.stderr, flush=True)
+                df = download(t)
+                f.parent.mkdir(parents=True, exist_ok=True)
+                df.to_csv(f)
+            out[t] = pd.read_csv(f, index_col="date", parse_dates=True)
+        except Exception as exc:  # noqa: BLE001 - one bad ticker never stops the test
+            if t in required:
+                raise SystemExit(f"No hay datos de {t} ({type(exc).__name__}); "
+                                 "corre sin --offline con internet.")
+            skipped.append(t)
+    if skipped:
+        print(f"  sin datos (se saltan): {', '.join(skipped)}", file=sys.stderr)
     return out
 
 
@@ -95,8 +117,9 @@ def signals(df: pd.DataFrame) -> pd.DataFrame:
     touched = (lo <= s20).astype(int).rolling(5).max() == 1
     bounce = c > h.shift(1)
     swing_low = lo.rolling(5).min()
-    return pd.DataFrame({"signal": trend & touched & bounce, "swing_low": swing_low},
-                        index=df.index)
+    momentum = c / c.shift(126) - 1                  # the last ~6 months
+    return pd.DataFrame({"signal": trend & touched & bounce, "swing_low": swing_low,
+                         "momentum": momentum}, index=df.index)
 
 
 # --------------------------------------------------------------------------- #
@@ -200,7 +223,8 @@ def simulate(data: dict, start: str, end: str | None, aporte: float, base_pct: f
                 if t in held_t or d not in s.index or not s.at[d, "signal"]:
                     continue
                 px = data[t].at[d, "close"]
-                cands.append((t not in ETFS, (px - s.at[d, "swing_low"]) / px, t,
+                # the strongest of the last 6 months first, whatever it is
+                cands.append((-float(np.nan_to_num(s.at[d, "momentum"])), 0, t,
                               s.at[d, "swing_low"] * 0.999))
             pending = [(t, stop) for *_k, t, stop in sorted(cands)][: max_open - len(open_)]
         # 5. value at the close
@@ -313,11 +337,14 @@ def main() -> int:
                     help="ETFs para comparar comprándolos cada mes, p.ej. SMH,ARKK,NANC,KRUZ,BOTZ")
     a = ap.parse_args()
 
-    data = load(ETFS + STOCKS, a.offline)
+    names = list(ETFS + STOCKS) + watchlist()
+    data = load(names, a.offline, required=ETFS)
     wanted = [t.strip().upper() for t in a.comparar.split(",") if t.strip()]
     extra = {t: (data[t] if t in data else load([t], a.offline)[t]) for t in wanted}
     print(f"\nCOSECHA · ${a.aporte:,.0f} al mes · {a.base:.0%} a {a.base_etf} y "
-          f"{1 - a.base:.0%} para oportunidades · {a.desde} → {a.hasta or 'hoy'}\n")
+          f"{1 - a.base:.0%} para oportunidades · {a.desde} → {a.hasta or 'hoy'}")
+    print(f"Vigila {len(data)} nombres: {len(ETFS)} ETFs y {len(data) - len(ETFS)} acciones "
+          f"(lista en {LIST_FILE.relative_to(ROOT)})\n")
     full = run_all(data, a.desde, a.hasta, a.aporte, a.base, a.base_etf, extra)
     print(report(full, "TODO EL PERÍODO"))
     print(trades_report(full[0]))

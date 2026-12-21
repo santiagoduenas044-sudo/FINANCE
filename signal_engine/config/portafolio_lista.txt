@@ -1,0 +1,26 @@
+# COSECHA: the stocks it watches for opportunities, besides its ETFs
+# (QQQ, VOO, SMH, XLK) and the big 8 (NVDA, MSFT, AAPL, AMZN, META, GOOGL,
+# AVGO, TSLA). One ticker per line; add or remove any (# = comment).
+# A ticker Yahoo no longer has (bought out, delisted) is skipped with a note.
+
+# tecnología y chips
+AMD INTC QCOM TXN MU AMAT LRCX KLAC ADI MRVL ON NXPI TSM ASML ARM SMCI
+ORCL CRM ADBE NOW INTU IBM CSCO ANET PLTR SNOW CRWD PANW FTNT NET DDOG ZS SHOP UBER ABNB
+# internet, consumo y entretenimiento
+NFLX DIS PYPL SQ COIN HOOD SPOT ROKU ETSY EBAY BKNG MELI SE BABA PDD JD
+# autos y movilidad
+F GM RIVN LCID NIO STLA TM
+# energía solar y limpia
+SEDG ENPH FSLR RUN PLUG NEE
+# energía tradicional
+XOM CVX OXY COP SLB
+# bancos y finanzas
+JPM BAC WFC C GS MS V MA AXP SCHW BRK-B
+# salud
+LLY UNH JNJ PFE MRK ABBV AMGN GILD MRNA ISRG TMO
+# consumo y tiendas
+WMT COST TGT HD LOW NKE SBUX MCD KO PEP PG
+# industria y aviones
+BA CAT DE GE LMT RTX HON UPS FDX DAL UAL AAL CCL
+# minería, materiales y otros
+FCX NEM X CLF AA
