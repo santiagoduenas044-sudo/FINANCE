@@ -79,3 +79,17 @@ def test_a_missing_ticker_is_skipped_not_fatal(tmp_path, monkeypatch):
     _bars(1).rename_axis("date").to_csv(tmp_path / "QQQ.csv")
     out = pf.load(["QQQ", "GONE"], offline=True, required=("QQQ",))
     assert list(out) == ["QQQ"]
+
+
+def test_shorts_are_the_mirror_and_only_when_asked():
+    data = {t: _bars(i, drift=-0.0006) for i, t in enumerate(pf.ETFS + pf.STOCKS)}
+    data["QQQ"] = _bars(0)                                # the base keeps rising
+    plain = pf.simulate(data, "2019-01-01", None, 125.0, 0.68, "QQQ")
+    assert all(t.side == 1 for t in plain.trades)
+    r = pf.simulate(data, "2019-01-01", None, 125.0, 0.68, "QQQ", shorts=True)
+    shorts = [t for t in r.trades if t.side == -1]
+    assert shorts, "a falling market gave no short"
+    for t in shorts:
+        assert t.target < t.entry < t.stop
+        assert abs(t.pnl - t.shares * (t.entry - t.exit)) < 1e-9   # gains when it falls
+    assert "cortos:" in pf.trades_report(r)
