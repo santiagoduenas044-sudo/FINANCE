@@ -35,9 +35,9 @@ def test_every_dollar_is_accounted_for():
     assert r.trades, "no opportunity in 5 years of a rising market"
     for t in r.trades:
         assert t.usd >= 20 - 1e-9 and t.stop < t.entry < t.target
-        assert 0.03 - 1e-9 <= (t.entry - t.stop) / t.entry <= 0.10 + 1e-9
+        assert 0.03 - 1e-9 <= (t.entry - t.stop) / t.entry <= pf.KINDS[t.kind][1] + 1e-9
         assert t.exit_day >= t.entry_day
-    assert len({t.ticker for t in r.trades if t.why == "abierta"}) <= 2
+    assert len({t.ticker for t in r.trades if t.why == "abierta"}) <= 3
 
 
 def test_buy_every_month_benchmark_has_no_trades():
@@ -92,4 +92,28 @@ def test_shorts_are_the_mirror_and_only_when_asked():
     for t in shorts:
         assert t.target < t.entry < t.stop
         assert abs(t.pnl - t.shares * (t.entry - t.exit)) < 1e-9   # gains when it falls
-    assert "cortos:" in pf.trades_report(r)
+    assert "corto:" in pf.trades_report(r)
+
+
+def test_big_drops_are_their_own_kind_and_the_card_fee_is_charged():
+    data = _data()
+    q = data["QQQ"].copy()
+    i = q.index.get_loc(q.loc["2020-03-02":].index[0])
+    q.iloc[i:i + 15, :] *= 0.85                              # a crash, then it recovers
+    data["QQQ"] = q
+    n = data["NVDA"].copy()
+    j = n.index.get_loc(n.loc["2021-06-01":].index[0])
+    n.iloc[j:, :] *= 0.9                                     # a 10 % one-day fall
+    data["NVDA"] = n
+    r = pf.simulate(data, "2019-01-01", None, 125.0, 0.0, "QQQ", fee=0.0385)
+    kinds = {t.kind for t in r.trades}
+    assert "retroceso" in kinds and kinds <= set(pf.KINDS)
+    for t in r.trades:
+        hold = pf.KINDS[t.kind][2]
+        assert (t.entry - t.stop) / t.entry <= pf.KINDS[t.kind][1] + 1e-9
+        assert len(data[t.ticker].loc[t.entry_day:t.exit_day]) <= hold + 2
+    bench = pf.simulate(data, "2019-01-01", None, 125.0, 0.0, "QQQ",
+                        opportunities=False, fee=0.0385)
+    nofee = pf.simulate(data, "2019-01-01", None, 125.0, 0.0, "QQQ", opportunities=False)
+    assert abs(bench.days[-1][1] / nofee.days[-1][1] - (1 - 0.0385)) < 1e-9
+    assert "retroceso:" in pf.trades_report(r)

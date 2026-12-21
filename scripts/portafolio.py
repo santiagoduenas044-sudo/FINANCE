@@ -5,18 +5,26 @@ DAILY bars — measured against simply buying QQQ (or VOO) every month.
     PYTHONPATH=. .venv/bin/python scripts/portafolio.py --aporte 100 --desde 2020-01-01
     PYTHONPATH=. .venv/bin/python scripts/portafolio.py --offline       # reuse saved CSVs
 
-Every month (first trading day) the contribution comes in:
-  * BASE (--base, default 68 %) is bought at once in QQQ (--base-etf) and
-    never sold;
-  * the rest waits as cash for OPPORTUNITIES. Cash nobody used for 3 months
-    goes to the base, so money is never idle for long.
+The budget (--aporte a month) waits until there is an opportunity: you
+deposit at that moment (by card: --comision, default 3.85 % of each deposit).
+  * BASE (--base, default 0 %: all for opportunities) would go straight into
+    QQQ (--base-etf) and never be sold;
+  * money nobody used for 3 months goes to QQQ, so it is never idle for long.
+
+Four kinds of opportunity, each measured on its own:
+  * SUPER CAÍDA: QQQ or VOO 10 %+ under its 1-year high, then a bounce —
+    buy the index, hold up to 60 days (the market's big drops);
+  * CAÍDA FUERTE: a stock in a long uptrend falls 7 %+ in one day (usually
+    news: earnings, a downgrade...), then bounces — up to 20 days;
+  * RETROCESO: the pullback below — up to 20 days;
+  * CORTO (--cortos): the mirror of the pullback, betting on a fall.
 
 An opportunity (checked once a day, after the close) in an ETF or ANY stock of
 signal_engine/config/portafolio_lista.txt (Ford, SolarEdge... add your own):
   1. uptrend: close above its 200-day average and the 50-day above the 200-day;
   2. pullback: in the last 5 days the low touched the 20-day average;
   3. bounce: today closes above yesterday's high.
-It is bought at the NEXT day's open with the waiting cash (at most 2 at a
+It is bought at the NEXT day's open with the waiting cash (at most 3 at a
 time, at least $20 each). Stop: below the pullback's low (3–10 % away).
 Target: 2× the stop. Time: sold after 20 trading days if neither was hit.
 --cortos also bets on a fall (short), the mirror rule: downtrend, a rally up
@@ -124,9 +132,28 @@ def signals(df: pd.DataFrame) -> pd.DataFrame:
     down = (c < s200) & (s50 < s200)
     rallied = (h >= s20).astype(int).rolling(5).max() == 1
     breaks = c < lo.shift(1)
+    # CAÍDA FUERTE: a 7 %+ one-day fall in the last 5 days of a long uptrend,
+    # then a bounce (the low of those days is the stop)
+    ret1 = c / c.shift(1) - 1
+    fell = (ret1 <= -0.07).astype(int).rolling(5).max() == 1
+    long_up = (s200 > s200.shift(20)) & (c > 0.9 * s200)
+    # SUPER CAÍDA (used for QQQ / VOO): 10 %+ under the 1-year high, then a bounce
+    off_high = c / c.rolling(252, min_periods=60).max() - 1
     return pd.DataFrame({"signal": trend & touched & bounce, "swing_low": swing_low,
                          "short": down & rallied & breaks, "swing_high": h.rolling(5).max(),
+                         "caida": fell & long_up & bounce,
+                         "super": (off_high <= -0.10) & bounce,
+                         "low10": lo.rolling(10).min(),
                          "momentum": momentum}, index=df.index)
+
+
+KINDS = {  # name: (priority, max stop %, days held at most)
+    "super caída": (0, 0.15, 60),
+    "caída fuerte": (1, 0.12, 20),
+    "retroceso": (2, 0.10, 20),
+    "corto": (3, 0.10, 20),
+}
+MARKET = ("QQQ", "VOO")
 
 
 # --------------------------------------------------------------------------- #
@@ -145,6 +172,7 @@ class Trade:
     exit: float | None = None
     why: str = ""
     side: int = 1                                   # 1 = compra · -1 = corto (short)
+    kind: str = "retroceso"
 
     @property
     def pnl(self) -> float:
@@ -162,9 +190,9 @@ class Result:
 
 
 def simulate(data: dict, start: str, end: str | None, aporte: float, base_pct: float,
-             base_etf: str, opportunities: bool = True, max_open: int = 2,
+             base_etf: str, opportunities: bool = True, max_open: int = 3,
              min_pos: float = 20.0, hold_days: int = 20, target_r: float = 2.0,
-             name: str = "", shorts: bool = False) -> Result:
+             name: str = "", shorts: bool = False, fee: float = 0.0) -> Result:
     base = data[base_etf]
     days = base.loc[start:end].index
     sig = {t: signals(df) for t, df in data.items()}
@@ -173,20 +201,20 @@ def simulate(data: dict, start: str, end: str | None, aporte: float, base_pct: f
     cash, cash_months = 0.0, []                     # opp. cash and when each part came in
     contributed = 0.0
     open_: list[Trade] = []
-    pending: list[tuple[str, float, int]] = []      # (ticker, stop, side) for the next open
+    pending: list[tuple] = []                       # (ticker, stop, side, kind) for the next open
     last_month = None
     for i, d in enumerate(days):
         # 1. buy yesterday's signals at today's open
-        for t, stop_px, side in pending:
+        for t, stop_px, side, kind in pending:
             df = data[t]
             if d not in df.index or len(open_) >= max_open or cash < min_pos:
                 continue
             px = df.at[d, "open"] * (1 + side * SLIP)
-            risk = min(max(side * (px - stop_px), 0.03 * px), 0.10 * px)
+            risk = min(max(side * (px - stop_px), 0.03 * px), KINDS[kind][1] * px)
             usd = cash / (max_open - len(open_))
             usd = cash if usd < min_pos else usd
             open_.append(Trade(t, d, px, px - side * risk, px + side * target_r * risk,
-                               usd, usd / px, side=side))
+                               usd, usd / px, side=side, kind=kind))
             cash -= usd
             if cash < 0.01:
                 cash, cash_months = 0.0, []
@@ -195,10 +223,11 @@ def simulate(data: dict, start: str, end: str | None, aporte: float, base_pct: f
         if d.month != last_month:
             last_month = d.month
             contributed += aporte
-            to_base = aporte * (base_pct if opportunities else 1.0)
-            cash += aporte - to_base
-            if aporte - to_base > 0:
-                cash_months.append([d, aporte - to_base])
+            net = aporte * (1 - fee)        # the card's % costs the same now or later
+            to_base = net * (base_pct if opportunities else 1.0)
+            cash += net - to_base
+            if net - to_base > 0:
+                cash_months.append([d, net - to_base])
             # cash waiting 3+ months goes to the base
             while cash_months and (d - cash_months[0][0]).days > 92 and cash > 0:
                 part = min(cash_months.pop(0)[1], cash)
@@ -221,7 +250,7 @@ def simulate(data: dict, start: str, end: str | None, aporte: float, base_pct: f
                 exit_px, why = max(bar["open"], tr.target), "objetivo"
             elif tr.side == -1 and bar["low"] <= tr.target:
                 exit_px, why = min(bar["open"], tr.target), "objetivo"
-            elif held >= hold_days:
+            elif held >= KINDS[tr.kind][2]:
                 exit_px, why = bar["close"], "tiempo"
             if exit_px is not None:
                 tr.exit_day, tr.exit, tr.why = d, exit_px * (1 - tr.side * SLIP), why
@@ -238,12 +267,19 @@ def simulate(data: dict, start: str, end: str | None, aporte: float, base_pct: f
                 if t in held_t or d not in s.index:
                     continue
                 mom = float(np.nan_to_num(s.at[d, "momentum"]))
-                # the strongest of the last 6 months first (the weakest for a short)
-                if s.at[d, "signal"]:
-                    cands.append((-mom, t, s.at[d, "swing_low"] * 0.999, 1))
-                elif shorts and s.at[d, "short"]:
-                    cands.append((mom, t, s.at[d, "swing_high"] * 1.001, -1))
-            pending = [(t, stop, side) for _k, t, stop, side in sorted(cands)][: max_open - len(open_)]
+                row = s.loc[d]
+                # big drops first; then the strongest of the last 6 months
+                # (the weakest for a short)
+                if t in MARKET and row["super"]:
+                    cands.append((0, -mom, t, row["low10"] * 0.999, 1, "super caída"))
+                elif t not in MARKET and row["caida"]:
+                    cands.append((1, -mom, t, row["swing_low"] * 0.999, 1, "caída fuerte"))
+                elif row["signal"]:
+                    cands.append((2, -mom, t, row["swing_low"] * 0.999, 1, "retroceso"))
+                elif shorts and row["short"]:
+                    cands.append((3, mom, t, row["swing_high"] * 1.001, -1, "corto"))
+            pending = [(t, stop, side, kind) for _p, _m, t, stop, side, kind
+                       in sorted(cands)][: max_open - len(open_)]
         # 5. value at the close
         value = cash + shares_base * base.at[d, "close"]
         for tr in open_:
@@ -302,10 +338,10 @@ def trades_report(r: Result) -> str:
     pct = np.array([t.side * (t.exit / t.entry - 1) for t in tr])
     out = [f"  oportunidades: {len(tr)} · ganó {np.mean(pnl > 0):.0%} · "
            f"promedio {money(pnl.mean())} ({pct.mean():+.1%}) por trade · total {money(pnl.sum())}"]
-    for side, label in ((1, "compras"), (-1, "cortos")):
-        part = np.array([t.pnl for t in tr if t.side == side])
-        if len(part) and any(t.side == -1 for t in tr):
-            out.append(f"    {label}: {len(part)} · ganó {np.mean(part > 0):.0%} · "
+    for kind in KINDS:
+        part = np.array([t.pnl for t in tr if t.kind == kind])
+        if len(part):
+            out.append(f"    {kind}: {len(part)} · ganó {np.mean(part > 0):.0%} · "
                        f"promedio {money(part.mean())} · total {money(part.sum())}")
     why = pd.Series([t.why for t in tr]).value_counts()
     out.append("  salidas: " + " · ".join(f"{k} {v}" for k, v in why.items()))
@@ -322,7 +358,8 @@ def trades_report(r: Result) -> str:
 
 
 def run_all(data: dict, start: str, end: str | None, aporte: float, base_pct: float,
-            base_etf: str, extra: dict | None = None, shorts: bool = False) -> list[Result]:
+            base_etf: str, extra: dict | None = None, shorts: bool = False,
+            fee: float = 0.0) -> list[Result]:
     """The bot, the two easy ways, and every --comparar ETF bought each month
     (alone in its own data, so the bot never trades it)."""
     others = []
@@ -334,13 +371,13 @@ def run_all(data: dict, start: str, end: str | None, aporte: float, base_pct: fl
         name = f"solo {t} cada mes" + (f" (desde {since:%Y-%m})"
                                        if since > pd.Timestamp(start) + pd.Timedelta(days=10) else "")
         others.append(simulate({t: df}, start, end, aporte, base_pct, t,
-                               opportunities=False, name=name))
+                               opportunities=False, name=name, fee=fee))
     return [
-        simulate(data, start, end, aporte, base_pct, base_etf, shorts=shorts,
+        simulate(data, start, end, aporte, base_pct, base_etf, shorts=shorts, fee=fee,
                  name="COSECHA (bot)" + (" + cortos" if shorts else "")),
-        simulate(data, start, end, aporte, base_pct, "QQQ", opportunities=False,
+        simulate(data, start, end, aporte, base_pct, "QQQ", opportunities=False, fee=fee,
                  name="solo QQQ cada mes"),
-        simulate(data, start, end, aporte, base_pct, "VOO", opportunities=False,
+        simulate(data, start, end, aporte, base_pct, "VOO", opportunities=False, fee=fee,
                  name="solo VOO cada mes"),
         *others,
     ]
@@ -349,7 +386,10 @@ def run_all(data: dict, start: str, end: str | None, aporte: float, base_pct: fl
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--aporte", type=float, default=125.0, help="dólares por mes")
-    ap.add_argument("--base", type=float, default=0.68, help="parte a la base (0–1)")
+    ap.add_argument("--base", type=float, default=0.0,
+                    help="parte que va directo a QQQ sin esperar oportunidad (0–1)")
+    ap.add_argument("--comision", type=float, default=3.85,
+                    help="%% que cobra cada depósito (tarjeta en Hapi: 3.85)")
     ap.add_argument("--base-etf", default="QQQ", choices=ETFS)
     ap.add_argument("--desde", default="2015-01-01")
     ap.add_argument("--hasta")
@@ -366,22 +406,25 @@ def main() -> int:
     data = load(names, a.offline, required=ETFS)
     wanted = [t.strip().upper() for t in a.comparar.split(",") if t.strip()]
     extra = {t: (data[t] if t in data else load([t], a.offline)[t]) for t in wanted}
-    print(f"\nCOSECHA · ${a.aporte:,.0f} al mes · {a.base:.0%} a {a.base_etf} y "
-          f"{1 - a.base:.0%} para oportunidades · {a.desde} → {a.hasta or 'hoy'}")
+    print(f"\nCOSECHA · hasta ${a.aporte:,.0f} al mes, depositado cuando hay oportunidad "
+          f"(comisión {a.comision:g} %) · {a.base:.0%} directo a {a.base_etf} · "
+          f"{a.desde} → {a.hasta or 'hoy'}")
     print(f"Vigila {len(data)} nombres: {len(ETFS)} ETFs y {len(data) - len(ETFS)} acciones "
           f"(lista en {LIST_FILE.relative_to(ROOT)})\n")
-    full = run_all(data, a.desde, a.hasta, a.aporte, a.base, a.base_etf, extra, a.cortos)
+    fee = a.comision / 100
+    full = run_all(data, a.desde, a.hasta, a.aporte, a.base, a.base_etf, extra, a.cortos, fee)
     print(report(full, "TODO EL PERÍODO"))
     print(trades_report(full[0]))
     before = pd.Timestamp(a.corte) - pd.Timedelta(days=1)
     for title, s, e in ((f"PRIMERA MITAD (hasta {before:%Y-%m-%d})", a.desde, f"{before:%Y-%m-%d}"),
                         (f"SEGUNDA MITAD (desde {a.corte})", a.corte, a.hasta)):
         print()
-        runs = run_all(data, s, e, a.aporte, a.base, a.base_etf, extra, a.cortos)
+        runs = run_all(data, s, e, a.aporte, a.base, a.base_etf, extra, a.cortos, fee)
         print(report(runs, title))
         print(trades_report(runs[0]))
-    print("\nEn papel, con dividendos reinvertidos, sin comisiones y 0.05 % de "
-          "deslizamiento por lado. No es consejo financiero.")
+    print("\nEn papel, con dividendos reinvertidos, la comisión del depósito en todas las "
+          "filas, sin comisión por operar y 0.05 % de deslizamiento por lado. "
+          "No es consejo financiero.")
     return 0
 
 
