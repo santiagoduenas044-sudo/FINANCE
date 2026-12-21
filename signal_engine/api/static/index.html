@@ -1029,6 +1029,21 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
         <div class="pb" id="lab-wrap" hidden><pre class="report" id="lab-out"></pre></div>
       </div>
       <div class="panel mb">
+        <div class="ph"><span class="mn">PF</span><h2>Portafolio (COSECHA)</h2><div class="gap"></div>
+          <span class="pill"><span class="v" id="pf-state">—</span></span></div>
+        <div class="pb" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <label class="btform" style="display:flex;gap:6px;align-items:center">$ al mes
+            <input type="number" id="pf-aporte" value="125" min="10" step="5" style="width:90px"></label>
+          <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="pf-cortos"> con cortos</label>
+          <label class="btform" style="display:flex;gap:6px;align-items:center">comparar
+            <input type="text" id="pf-comparar" value="SMH,AIQ,ARKK,NANC,KRUZ" style="width:190px" aria-label="ETFs para comparar"></label>
+          <button class="pbtn on" id="pf-go" type="button">Probar portafolio (~2–5 min)</button></div>
+        <p class="foot" style="padding:0 18px 16px;margin-top:0">Desde 2015 con velas diarias: súper caídas, caídas fuertes,
+          retrocesos (y cortos si lo marcas) en ETFs y en las acciones de tu lista, depositando con tarjeta (3.85 %) cuando hay
+          oportunidad. Lo compara contra comprar QQQ o VOO cada mes, y contra los ETFs que escribas. Solo papel.</p>
+        <div class="pb" id="pf-wrap" hidden><pre class="report" id="pf-out"></pre></div>
+      </div>
+      <div class="panel mb">
         <div class="ph"><span class="mn">RES</span><h2>Resultados</h2><div class="gap"></div>
           <select id="bt-runs" aria-label="Backtest guardado"></select></div>
         <div class="pb" id="bt-head"></div>
@@ -2236,6 +2251,26 @@ async function labPoll() {
     if (st.state === "running") LAB.timer = setTimeout(labPoll, 4000);
   } catch (e) { $("lab-state").textContent = "⚠ " + e.message; }
 }
+const PF = { timer: null };
+async function pfPoll() {
+  try {
+    const st = await api("/api/portafolio/status");
+    $("pf-state").textContent = { idle: "sin correr", running: "corriendo…", done: "listo", failed: "falló" }[st.state] || st.state;
+    $("pf-go").disabled = st.state === "running";
+    if (st.text) { $("pf-wrap").hidden = false; $("pf-out").textContent = st.text; }
+    clearTimeout(PF.timer);
+    if (st.state === "running") PF.timer = setTimeout(pfPoll, 4000);
+  } catch (e) { $("pf-state").textContent = "⚠ " + e.message; }
+}
+$("pf-go").onclick = async () => {
+  try {
+    const q = new URLSearchParams({ aporte: $("pf-aporte").value || "125", cortos: $("pf-cortos").checked,
+      comparar: $("pf-comparar").value || "" });
+    await api("/api/portafolio/run?" + q, { method: "POST" });
+    $("pf-wrap").hidden = false; $("pf-out").textContent = "Corriendo… la primera vez baja los precios de ~130 nombres (1–3 min).";
+    pfPoll();
+  } catch (e) { $("pf-state").textContent = "⚠ " + e.message; }
+};
 $("lab-go").onclick = async () => {
   try {
     await api(`/api/lab/run?position=${$("lab-pos").value}&sessions=${$("lab-ses").value}&estudio=${$("lab-est").value}&escala=${$("lab-esc").value}`, { method: "POST" });
@@ -2321,7 +2356,7 @@ function btEquitySvg(eq, note = "costos incluidos", pv = 1) {
 }
 
 function renderBacktest() {
-  if (!BT.init) { btInit().then(renderBacktest); labPoll(); return; }
+  if (!BT.init) { btInit().then(renderBacktest); labPoll(); pfPoll(); return; }
   const st = BT.status || { state: "idle" };
   const running = st.state === "running";
   $("bt-state").textContent = { idle: "listo", running: "corriendo", done: "terminado", failed: "falló" }[st.state] || st.state;

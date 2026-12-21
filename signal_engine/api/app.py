@@ -32,6 +32,7 @@ from ..live.movers import MoversService
 from . import maintenance
 from .backtest import STRATEGY_INFO, BacktestError, BacktestManager
 from .lab import LabError, LabManager
+from .portafolio import PortfolioError, PortfolioManager
 from .accounts import COOKIE, SESSION_DAYS, AccountError, Accounts, Throttle
 from .practice import PRACTICE_PATHS, PracticeKey, write_env_value
 from .replay import ReplayData, ReplayError
@@ -83,6 +84,7 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
     movers = movers or MoversService()
     replay = ReplayData(backtests.root)
     lab = lab or LabManager(backtests.root, python=backtests.python)
+    portfolio = PortfolioManager(backtests.root, python=backtests.python)
     practice = PracticeKey(Path(backtests.root) / "data_store" / "practice_key")
     app.state.practice = practice
     restart_fn = restart_fn or maintenance.schedule_restart
@@ -683,12 +685,27 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
         except LabError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
 
+    # -- COSECHA, the monthly portfolio (dashboard "Backtest") --------------- #
+    @app.get("/api/portafolio/status")
+    def portafolio_status() -> dict:
+        return portfolio.status()
+
+    @app.post("/api/portafolio/run")
+    def portafolio_run(aporte: float = 125.0, cortos: bool = False, comparar: str = "",
+                       desde: str = "2015-01-01") -> dict:
+        try:
+            return portfolio.start(aporte=aporte, cortos=cortos, comparar=comparar, desde=desde)
+        except PortfolioError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
     # -- Remote maintenance (dashboard "Sistema"): update + restart --------- #
     def _restart_block() -> str | None:
         if not supervised:
             return "El bot no corre bajo launchd; reinícialo a mano en la Mac."
-        if backtests.running():
+        if backtests.running() or backtests.queue:
             return "Hay un backtest corriendo: reiniciar lo cortaría. Espera a que termine."
+        if portfolio.running():
+            return "Se está probando el portafolio: reiniciar lo cortaría. Espera a que termine."
         if lab.running():
             return "El laboratorio está corriendo: reiniciar lo cortaría. Espera a que termine."
         return None
