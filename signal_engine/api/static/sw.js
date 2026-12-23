@@ -3,9 +3,9 @@
    - La página se pide siempre a la Mac; sin conexión sale la pantalla
      "sin conexión con la Mac".
    - Íconos, letras y librerías se guardan para que abra rápido. */
-const CACHE = "ghost-v2";
+const CACHE = "ghost-v3";
 const OFFLINE = "/static/offline.html";
-const PRECACHE = [OFFLINE, "/static/icon-192.png", "/static/ghost.png"];
+const PRECACHE = [OFFLINE, "/static/icon-192.png", "/static/ghost.png", "/static/vendor/geist.woff2", "/static/vendor/geist-mono.woff2"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(PRECACHE)).then(() => self.skipWaiting()));

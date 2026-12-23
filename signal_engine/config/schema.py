@@ -475,7 +475,8 @@ class GhostConfig(BaseModel):
     last_entry_time: Optional[str] = "15:30"
     # Only enter between these two ET times, e.g. ["03:00", "09:30"] (Europe).
     # Wraps midnight when the first is later than the second. None = any time.
-    entry_hours: Optional[list[str]] = None
+    # Several windows: [["10:00", "11:00"], ["13:00", "15:00"]].
+    entry_hours: Optional[list] = None
     # "Espacio libre": skip the trade when a key level (yesterday's high/low/
     # close, the night's high/low, a level the price turned at 3+ times) sits
     # within this share of the way to the target — a long right under a

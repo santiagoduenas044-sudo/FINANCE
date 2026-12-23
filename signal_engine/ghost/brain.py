@@ -56,13 +56,17 @@ def _map_base_reason(text: str) -> NoTradeReason:
 SESSION_REOPEN = "18:00"
 
 
-def outside_entry_hours(hhmm: str, hours: list[str] | None) -> bool:
-    """True when `hhmm` is outside the [start, end) ET window (wraps midnight)."""
+def outside_entry_hours(hhmm: str, hours: list | None) -> bool:
+    """True when `hhmm` is outside the [start, end) ET window (wraps midnight),
+    or outside all of them when `hours` lists several windows."""
     if not hours:
         return False
-    start, end = hours[0], hours[1]
-    inside = (start <= hhmm < end) if start < end else (hhmm >= start or hhmm < end)
-    return not inside
+    windows = hours if isinstance(hours[0], (list, tuple)) else [hours]
+    for start, end in windows:
+        inside = (start <= hhmm < end) if start < end else (hhmm >= start or hhmm < end)
+        if inside:
+            return False
+    return True
 
 
 def entry_window_closed(hhmm: str, last_entry_time: str | None) -> bool:

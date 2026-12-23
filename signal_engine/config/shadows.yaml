@@ -198,6 +198,30 @@ ghost:
         follow_plan: true
         be_trigger_r: 0.5
 
+  # 23-dic: without the entry hours that lost in the backtests of Set ups 5
+  # (2022-2026) and 10 (2020-2026): 9:30-10:00, 11:00-12:00 and from 15:00.
+  # The hours were picked on those same years: the paper record is the test.
+  - id: zonas_15m_horas
+    setup: 24
+    vs: 1                      # copia del Set up 1
+    name: "FVG 15 HORAS"
+    about: "El Set up 1 tal cual, pero solo entra de 10:00 a 11:00 y de 12:00 a 15:00 (hora de NY). No entra de 9:30 a 10:00, de 11:00 a 12:00 ni desde las 15:00, las horas que perdieron en el backtest."
+    strategy: zones
+    overrides:
+      ghost:
+        entry_hours: [["10:00", "11:00"], ["12:00", "15:00"]]
+
+  - id: zonas_15m_horas_2
+    setup: 25
+    vs: 24                     # copia del Set up 24
+    name: "FVG 15 HORAS 2.0"
+    about: "El Set up 24 (solo de 10:00 a 11:00 y de 12:00 a 15:00) con la mejora 2.0: cuando el trade va medio stop a favor, el stop pasa a la entrada y ya no puede perder."
+    strategy: zones
+    overrides:
+      ghost:
+        entry_hours: [["10:00", "11:00"], ["12:00", "15:00"]]
+        be_trigger_r: 0.5
+
   - id: zonas_15m_fijo
     setup: 9
     name: "FVG 15 FIJO"
@@ -239,6 +263,38 @@ ghost:
         partial_at_progress: null
         breakeven_after_tp1: false
         clear_path: null
+
+  # 23-dic: Set up 10 had the best 2020-2026 backtest; two copies with changes
+  - id: zonas_15m_vwap_2
+    setup: 26
+    vs: 10                     # copia del Set up 10
+    name: "FVG 15 VWAP 2.0"
+    about: "El Set up 10 tal cual (solo a favor del VWAP), con la mejora 2.0: cuando el trade va medio stop a favor, el stop pasa a la entrada."
+    strategy: zones
+    overrides:
+      ghost:
+        trend_filter: vwap
+        partial_at_tp1: 0.0
+        partial_at_progress: null
+        breakeven_after_tp1: false
+        clear_path: null
+        be_trigger_r: 0.5
+
+  - id: zonas_15m_vwap_horas_2
+    setup: 27
+    vs: 26                     # copia del Set up 26
+    name: "FVG 15 VWAP HORAS 2.0"
+    about: "El Set up 26 (VWAP con la mejora 2.0), pero solo entra de 10:00 a 11:00 y de 12:00 a 15:00 (hora de NY)."
+    strategy: zones
+    overrides:
+      ghost:
+        trend_filter: vwap
+        partial_at_tp1: 0.0
+        partial_at_progress: null
+        breakeven_after_tp1: false
+        clear_path: null
+        be_trigger_r: 0.5
+        entry_hours: [["10:00", "11:00"], ["12:00", "15:00"]]
 
   - id: zonas_1m_noche_tendencia
     setup: 11

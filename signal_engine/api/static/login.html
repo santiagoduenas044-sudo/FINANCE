@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#040507">
+<meta name="theme-color" content="#0d0e10">
 <title>GHOST · Entrar</title>
 <link rel="icon" type="image/png" href="/static/ghost-64.png">
 <link rel="apple-touch-icon" href="/static/ghost-180.png">
@@ -12,20 +12,18 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="GHOST">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@600;700&display=swap">
 <script>(function () { var t = null; try { t = localStorage.getItem("ghost.theme"); } catch (e) {}
   if (t !== "light") document.documentElement.dataset.theme = "dark";
   var a = null; try { a = localStorage.getItem("ghost.accent"); } catch (e) {}
   if (a && a !== "blue") document.documentElement.dataset.accent = a; })();</script>
 <style>
-:root { color-scheme: light; --bg: #f4f5f7; --panel: #ffffff; --panel-2: #f7f8fa; --rule: rgba(16, 24, 40, .1);
-  --ink-1: #111827; --ink-2: #4b5563; --ink-3: #6b7280; --amber: #2563eb; --amber-2: #3b82f6; --on-accent: #fff;
-  --acc-rgb: 37, 99, 235; --critical: #dc2626; --critical-dim: rgba(220, 38, 38, .08);
-  --glow: radial-gradient(700px 420px at 50% 0%, rgba(var(--acc-rgb), .09), transparent 65%); }
-:root[data-theme="dark"] { color-scheme: dark; --bg: #040507; --panel: #0a0c10; --panel-2: #10131a;
-  --rule: rgba(255, 255, 255, .08); --ink-1: #eef1f5; --ink-2: #a5abb8; --ink-3: #767d8b; --amber: #5aa9ff;
-  --amber-2: #9cc9ff; --on-accent: #031223; --acc-rgb: 90, 169, 255; --critical: #ef4f63; --critical-dim: rgba(239, 79, 99, .13);
-  --glow: radial-gradient(760px 520px at 50% 30%, rgba(var(--acc-rgb), .13), transparent 65%); }
+@font-face { font-family: "Geist"; src: url("/static/vendor/geist.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+:root { color-scheme: light; --btn: #17181a; --btn-ink: #fff; --bg: #f3f3f1; --panel: #ffffff; --panel-2: #f6f6f4; --rule: rgba(16, 24, 40, .1);
+  --ink-1: #17181a; --ink-2: #4d5053; --ink-3: #6a6d70; --amber: #2563eb; --amber-2: #3b82f6; --on-accent: #fff;
+  --acc-rgb: 37, 99, 235; --critical: #dc2626; --critical-dim: rgba(220, 38, 38, .08); }
+:root[data-theme="dark"] { color-scheme: dark; --btn: #f0eee9; --btn-ink: #141516; --bg: #0d0e10; --panel: #151719; --panel-2: #1b1e21;
+  --rule: rgba(255, 255, 255, .08); --ink-1: #f0eee9; --ink-2: #b1b2b0; --ink-3: #858886; --amber: #5aa9ff;
+  --amber-2: #9cc9ff; --on-accent: #031223; --acc-rgb: 90, 169, 255; --critical: #f26b73; --critical-dim: rgba(242, 107, 115, .13); }
 :root[data-accent="orange"] { --amber: #e46d0e; --amber-2: #ff9a3c; --acc-rgb: 228, 109, 14; --on-accent: #fff; }
 :root[data-accent="violet"] { --amber: #7c3aed; --amber-2: #8b5cf6; --acc-rgb: 124, 58, 237; --on-accent: #fff; }
 :root[data-accent="green"] { --amber: #16a34a; --amber-2: #22c55e; --acc-rgb: 22, 163, 74; --on-accent: #fff; }
@@ -33,13 +31,13 @@
 :root[data-theme="dark"][data-accent="violet"] { --amber: #a78bfa; --amber-2: #c4b5fd; --acc-rgb: 167, 139, 250; --on-accent: #140a2e; }
 :root[data-theme="dark"][data-accent="green"] { --amber: #5ee08f; --amber-2: #8ff0b4; --acc-rgb: 94, 224, 143; --on-accent: #04130a; }
 * { box-sizing: border-box; }
-html, body { margin: 0; min-height: 100%; background: var(--glow), var(--bg); }
-body { font: 15px/1.5 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--ink-1);
+html, body { margin: 0; min-height: 100%; background: var(--bg); }
+body { font: 15px/1.5 "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--ink-1);
   display: grid; place-items: center; min-height: 100vh; padding: 24px 16px; }
 .box { width: 100%; max-width: 400px; background: var(--panel); border: 1px solid var(--rule); border-radius: 20px;
-  padding: 32px 28px 28px; box-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 16px 40px -18px rgba(16, 24, 40, .18); }
+  padding: 32px 28px 28px; }
 .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 26px; }
-.brand img { width: 46px; height: 46px; border-radius: 14px; object-fit: cover; border: 2px solid var(--amber); }
+.brand img { width: 46px; height: 46px; border-radius: 14px; object-fit: cover; }
 .brand b { display: block; font-size: 19px; }
 .brand small { color: var(--ink-3); font-size: 12.5px; }
 h1 { margin: 0 0 4px; font-size: 22px; letter-spacing: -.02em; }
@@ -48,9 +46,8 @@ label { display: block; font-size: 13px; font-weight: 600; color: var(--ink-2); 
 input { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--rule); background: var(--panel-2);
   color: var(--ink-1); font: inherit; outline: none; }
 input:focus { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(var(--acc-rgb), .2); }
-button { width: 100%; margin-top: 22px; padding: 13px; border: 0; border-radius: 12px; font: 600 15px Inter, sans-serif;
-  color: var(--on-accent); background: linear-gradient(180deg, var(--amber-2), var(--amber)); cursor: pointer;
-  box-shadow: 0 10px 22px -10px rgba(var(--acc-rgb), .8); }
+button { width: 100%; margin-top: 22px; padding: 13px; border: 0; border-radius: 12px; font: 600 15px "Geist", sans-serif;
+  color: var(--btn-ink); background: var(--btn); cursor: pointer; }
 button:disabled { opacity: .6; cursor: wait; }
 .err { margin-top: 14px; padding: 10px 12px; border-radius: 10px; font-size: 13.5px; color: var(--critical);
   background: var(--critical-dim); }

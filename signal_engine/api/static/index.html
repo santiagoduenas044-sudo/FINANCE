@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#040507">
+<meta name="theme-color" content="#0d0e10">
 <script>(function () { var t = null; try { t = localStorage.getItem("ghost.theme"); } catch (e) {}
   if (t !== "light") document.documentElement.dataset.theme = "dark";
   var a = null; try { a = localStorage.getItem("ghost.accent"); } catch (e) {}
@@ -16,10 +16,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="GHOST">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap">
+<link rel="preload" href="/static/vendor/geist.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+@font-face { font-family: "Geist"; src: url("/static/vendor/geist.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/static/vendor/geist-mono.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 /* Diseño "diario de trading": oscuro por defecto (negro con brillo del color
    de acento, números tipo terminal) y claro a un toque. El acento se elige
    (azul por defecto, naranja, violeta o verde: data-accent en <html>); los dos
@@ -28,9 +28,9 @@
    ganancia/pérdida (validados para daltonismo en los dos fondos). */
 :root {
   color-scheme: light;
-  --bg: #f4f5f7; --panel: #ffffff; --panel-2: #f7f8fa; --panel-3: #eceef3;
+  --bg: #f3f3f1; --panel: #ffffff; --panel-2: #f6f6f4; --panel-3: #e9e9e6;
   --rule: rgba(16, 24, 40, .08); --line: rgba(16, 24, 40, .06); --rule-strong: rgba(16, 24, 40, .14);
-  --ink-1: #111827; --ink-2: #4b5563; --ink-3: #6b7280;
+  --ink-1: #17181a; --ink-2: #4d5053; --ink-3: #6a6d70;
   --amber: #2563eb; --amber-2: #3b82f6; --amber-dim: rgba(37, 99, 235, .10); --acc-rgb: 37, 99, 235;
   --acc-d: #5aa9ff; --acc-d-rgb: 90, 169, 255;          /* el acento sobre fondo negro (resumen del mes) */
   --zone: #ea8a0c; --on-accent: #ffffff;
@@ -38,33 +38,32 @@
   --critical: #dc2626; --critical-dim: rgba(220, 38, 38, .08);
   --warning: #d97706; --info: #4f6bed;
   --veil: rgba(16, 24, 40, .035); --veil-2: rgba(16, 24, 40, .06);
-  --glass: rgba(244, 245, 247, .82); --scrim: #f3f4f6; --pop: rgba(255, 255, 255, .96);
+  --glass: rgba(243, 243, 241, .88); --scrim: #f3f4f6; --pop: rgba(255, 255, 255, .96);
   --chart-grid: rgba(16, 24, 40, .06); --chart-cross: rgba(16, 24, 40, .3); --entry: #475569; --vwap: #64748b;
-  --mono: "JetBrains Mono", "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
-  --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --r: 16px; --r-sm: 10px;
-  --lift: 0 1px 2px rgba(16, 24, 40, .04), 0 4px 16px -6px rgba(16, 24, 40, .08);
+  --mono: "Geist Mono", "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --r: 14px; --r-sm: 9px;
+  --lift: 0 1px 2px rgba(16, 24, 40, .04);
   --sheen: linear-gradient(180deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0));
-  --glow: radial-gradient(900px 520px at 50% -14%, rgba(var(--acc-rgb), .08), transparent 62%);
-  --display: "JetBrains Mono", "SF Mono", Menlo, monospace;
+  --display: "Geist", -apple-system, BlinkMacSystemFont, sans-serif;
+  --btn: #17181a; --btn-ink: #ffffff; --btn-hover: #2c2e31;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #040507; --panel: #0a0c10; --panel-2: #10131a; --panel-3: #171b24;
+  --bg: #0d0e10; --panel: #151719; --panel-2: #1b1e21; --panel-3: #272a2e;
+  --btn: #f0eee9; --btn-ink: #141516; --btn-hover: #ffffff;
   --rule: rgba(255, 255, 255, .07); --line: rgba(255, 255, 255, .05); --rule-strong: rgba(255, 255, 255, .12);
-  --ink-1: #eef1f5; --ink-2: #a5abb8; --ink-3: #767d8b;
+  --ink-1: #f0eee9; --ink-2: #b1b2b0; --ink-3: #858886;
   --amber: #5aa9ff; --amber-2: #9cc9ff; --amber-dim: rgba(90, 169, 255, .13); --acc-rgb: 90, 169, 255;
   --zone: #f5a524; --on-accent: #031223;
-  --good: #5ee08f; --good-dim: rgba(94, 224, 143, .12); --good-rgb: 94, 224, 143; --bad-rgb: 239, 79, 99;
-  --critical: #ef4f63; --critical-dim: rgba(239, 79, 99, .13);
+  --good: #55c98d; --good-dim: rgba(85, 201, 141, .13); --good-rgb: 85, 201, 141; --bad-rgb: 242, 107, 115;
+  --critical: #f26b73; --critical-dim: rgba(242, 107, 115, .13);
   --warning: #f2c14e; --info: #7b96ff;
   --veil: rgba(255, 255, 255, .025); --veil-2: rgba(255, 255, 255, .06);
-  --glass: rgba(4, 5, 7, .74); --scrim: rgba(0, 0, 0, .35); --pop: rgba(23, 27, 36, .95);
+  --glass: rgba(13, 14, 16, .86); --scrim: rgba(0, 0, 0, .25); --pop: rgba(30, 33, 36, .97);
   --chart-grid: rgba(255, 255, 255, .045); --chart-cross: rgba(255, 255, 255, .22); --entry: #cbd2dc; --vwap: #e2e8f0;
-  --lift: inset 0 1px 0 rgba(255, 255, 255, .045), 0 1px 2px rgba(0, 0, 0, .4), 0 24px 48px -28px rgba(0, 0, 0, .75);
-  --sheen: linear-gradient(180deg, rgba(255, 255, 255, .028), rgba(255, 255, 255, 0) 140px);
-  --glow: radial-gradient(1000px 620px at 55% -18%, rgba(var(--acc-rgb), .11), transparent 62%),
-    radial-gradient(700px 520px at 0% 110%, rgba(var(--acc-rgb), .04), transparent 60%);
+  --lift: none;
+  --sheen: linear-gradient(transparent, transparent);
 }
 /* los otros acentos (claro, y oscuro debajo, que gana por ser más específico) */
 :root[data-accent="orange"] { --amber: #e46d0e; --amber-2: #ff9a3c; --amber-dim: rgba(228, 109, 14, .10); --acc-rgb: 228, 109, 14;
@@ -83,12 +82,12 @@
 [hidden] { display: none !important; }
 html, body { margin: 0; background: var(--bg); }
 body { color: var(--ink-1); font: 14px/1.45 var(--sans); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
-  font-feature-settings: "cv11", "ss01"; min-height: 100vh;
-  background: var(--glow), var(--bg); background-attachment: fixed; }
+  min-height: 100vh;
+  background: var(--bg); }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
 :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; border-radius: 6px; }
 ::selection { background: var(--amber-dim); }
-.num, .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.num { font-variant-numeric: tabular-nums; } .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 .pos { color: var(--good); } .neg { color: var(--critical); } .zero { color: var(--ink-2); }
 * { scrollbar-width: thin; scrollbar-color: var(--panel-3) transparent; }
 ::-webkit-scrollbar { width: 8px; height: 8px; } ::-webkit-scrollbar-thumb { background: var(--panel-3); border-radius: 8px; }
@@ -100,8 +99,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .mainwrap { min-width: 0; display: flex; flex-direction: column; }
 .brand { display: flex; align-items: center; gap: 11px; color: var(--ink-1); text-decoration: none; padding: 0 6px; }
 .brand .mark { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; flex: none; padding: 1.5px;
-  background: linear-gradient(145deg, var(--amber-2), var(--amber) 60%);
-  box-shadow: 0 6px 18px -6px rgba(var(--acc-rgb), .5); }
+  background: var(--panel-3); }
 .brand .mark img { width: 100%; height: 100%; object-fit: cover; border-radius: 10.5px; display: block; }
 .brand .wm { display: flex; flex-direction: column; line-height: 1.1; }
 .brand .wm b { font-weight: 700; letter-spacing: .02em; font-size: 17px; }
@@ -114,20 +112,16 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   stroke-linecap: round; stroke-linejoin: round; }
 .tabs button .lb { flex: 1; }
 .tabs button:hover { background: var(--veil); color: var(--ink-1); }
-.tabs button[aria-current] { background: var(--amber-dim); color: var(--amber); font-weight: 600; }
+.tabs button[aria-current] { background: var(--panel-3); color: var(--ink-1); font-weight: 600; }
+.tabs button[aria-current] svg { color: var(--amber); }
 .tabs kbd { font: 500 10px var(--mono); color: var(--ink-3); border: 1px solid var(--rule); border-radius: 5px; padding: 0 5px; }
 .sbfill { flex: 1; }
-.sbcard { border-radius: 14px; padding: 16px; display: grid; gap: 10px;
-  background: linear-gradient(160deg, rgba(var(--acc-rgb), .13), rgba(var(--acc-rgb), .03)); border: 1px solid rgba(var(--acc-rgb), .2); }
-.sbh { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-.sbh svg { width: 20px; height: 20px; fill: none; stroke: var(--amber); stroke-width: 2; stroke-linecap: round; }
+.sbcard { padding: 14px 12px; display: grid; gap: 10px; border-top: 1px solid var(--line); }
 .sbrow { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--ink-1); }
 .sbv { margin-left: auto; font: 600 12px var(--sans); white-space: nowrap; color: var(--ink-2); }
-.sbbtn { margin-top: 2px; padding: 9px 12px; border-radius: 10px; font-weight: 600; font-size: 12.5px; color: var(--on-accent);
-  background: linear-gradient(180deg, var(--amber-2), var(--amber)); box-shadow: 0 6px 16px -8px rgba(var(--acc-rgb), .7); }
 .sbuser { display: flex; align-items: center; gap: 10px; padding: 10px 8px 0; border-top: 1px solid var(--line); }
 .sbuser .av { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none; font-weight: 700;
-  color: var(--on-accent); background: linear-gradient(145deg, var(--amber-2), var(--amber)); text-transform: uppercase; }
+  color: var(--ink-1); background: var(--panel-3); text-transform: uppercase; }
 .sbuser .who { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.2; }
 .sbuser .who b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sbuser .who small { font-size: 11.5px; color: var(--ink-3); }
@@ -184,9 +178,8 @@ body.viewer .ctl, body.viewer .owner-only { display: none !important; }
   display: inline-flex; align-items: center; gap: 7px; }
 .ctl button svg { width: 14px; height: 14px; fill: currentColor; }
 .ctl button:hover:not(:disabled) { background: var(--panel-3); }
-.ctl button.go { background: linear-gradient(180deg, var(--amber-2), var(--amber)); color: var(--on-accent); border-color: transparent;
-  box-shadow: 0 8px 18px -8px rgba(var(--acc-rgb), .75); }
-.ctl button.go:hover:not(:disabled) { background: linear-gradient(180deg, var(--amber-2), var(--amber-2)); }
+.ctl button.go { background: var(--btn); color: var(--btn-ink); border-color: transparent; }
+.ctl button.go:hover:not(:disabled) { background: var(--btn-hover); }
 .ctl button.halt:hover:not(:disabled) { color: var(--critical); background: var(--critical-dim); }
 .ctl button:disabled { color: var(--ink-3); opacity: .5; cursor: default; box-shadow: none; }
 .ctl button.go:disabled { background: var(--panel-3); color: var(--ink-3); }
@@ -215,7 +208,7 @@ main { padding: 12px 28px 48px; width: 100%; max-width: 1560px; }
   font-size: 12px; color: var(--ink-3); }
 .chartbar b { color: var(--ink-1); font-weight: 600; font-size: 13px; letter-spacing: .02em; }
 .chartbar button { padding: 5px 11px; border-radius: 999px; background: var(--good-dim); color: var(--good);
-  font-size: 10.5px; font-weight: 700; letter-spacing: .12em; display: inline-flex; align-items: center; gap: 6px; }
+  font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
 .chartbar button::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 #chart { height: 540px; position: relative; }
 #chartmsg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-3); pointer-events: none; }
@@ -225,12 +218,10 @@ main { padding: 12px 28px 48px; width: 100%; max-width: 1560px; }
 
 /* "Ahora": lo único que importa en este momento */
 .now { position: relative; overflow: hidden; }
-.now::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(var(--acc-rgb), .7), transparent); }
-.now .state { font-size: 10.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.now .state { font-size: 12.5px; font-weight: 600; }
 .now .headline { font-size: 21px; font-weight: 600; margin: 8px 0 4px; letter-spacing: -.015em; line-height: 1.25; }
 .now .sub { color: var(--ink-2); font-size: 13px; line-height: 1.55; }
-.now .big { font: 600 40px/1.05 var(--mono); margin: 12px 0 4px; letter-spacing: -.03em; }
+.now .big { font: 600 40px/1.05 var(--sans); font-variant-numeric: tabular-nums; margin: 12px 0 4px; letter-spacing: -.03em; }
 .now .usd { color: var(--ink-2); font: 13px var(--mono); }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: 9px 12px; margin: 16px 0 0; padding-top: 14px;
   border-top: 1px solid var(--line); font-size: 13px; }
@@ -252,7 +243,7 @@ main { padding: 12px 28px 48px; width: 100%; max-width: 1560px; }
   overflow: hidden; border: 1px solid var(--line); }
 .stat { background: var(--panel); padding: 12px 14px; }
 .stat .k { font-size: 11px; color: var(--ink-3); }
-.stat .v { font: 600 20px var(--mono); margin-top: 4px; letter-spacing: -.02em; }
+.stat .v { font: 600 20px var(--sans); margin-top: 4px; letter-spacing: -.02em; }
 .stat .s { font-size: 11px; color: var(--ink-3); font-family: var(--mono); margin-top: 2px; }
 
 .ideas { list-style: none; margin: 0; padding: 0; }
@@ -281,16 +272,13 @@ main { padding: 12px 28px 48px; width: 100%; max-width: 1560px; }
 .tile .fig { font: 700 28px var(--sans); font-variant-numeric: tabular-nums; margin: 10px 0 4px; letter-spacing: -.02em; line-height: 1.1; }
 .tile .sub { color: var(--ink-3); font-size: 12px; }
 .tile.good .fig { color: var(--good); } .tile.critical .fig { color: var(--critical); }
-.tile::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 2px; background: transparent; }
-.tile.good::before { background: linear-gradient(90deg, var(--good), transparent 70%); }
-.tile.critical::before { background: linear-gradient(90deg, var(--critical), transparent 70%); }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
 th { text-align: left; color: var(--ink-3); font-weight: 500; font-size: 12px; padding: 10px 14px; border-bottom: 1px solid var(--rule); white-space: nowrap; position: sticky; top: 0;
   background: var(--panel); z-index: 1; }
 td { padding: 11px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; color: var(--ink-2); }
 tbody tr { transition: background .12s; } tbody tr:hover td { background: var(--veil); }
 tbody tr:last-child td { border-bottom: 0; }
-td.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+td.num, td.t { font-family: var(--sans); font-variant-numeric: tabular-nums; }
 .scroll { overflow: auto; max-height: 480px; }
 .tag { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; }
 .tag.up { background: var(--good-dim); color: var(--good); } .tag.down { background: var(--critical-dim); color: var(--critical); }
@@ -300,9 +288,7 @@ svg.chart .grid { stroke: var(--line); stroke-width: 1; }
 /* piezas compartidas con la vista de backtest */
 .panel { overflow: hidden; }
 .ph { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
-.ph .mn { font: 600 10px var(--mono); color: var(--amber); background: var(--amber-dim); border-radius: 6px; padding: 3px 6px;
-  letter-spacing: .06em; }
-.ph h2 { margin: 0; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); font-weight: 600; }
+.ph h2 { margin: 0; font-size: 15px; letter-spacing: -.01em; color: var(--ink-1); font-weight: 600; }
 .ph .gap { flex: 1; }
 .pb { padding: 16px 18px; } .pb.tight { padding: 0; }
 .pill { display: inline-flex; gap: 6px; align-items: baseline; font-size: 12px; color: var(--ink-2); padding: 4px 10px;
@@ -312,15 +298,13 @@ svg.chart .grid { stroke: var(--line); stroke-width: 1; }
 /* formularios */
 select, input { accent-color: var(--amber); }
 .btform { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
-.btform label { display: flex; flex-direction: column; gap: 6px; color: var(--ink-3); font-size: 10.5px; font-weight: 600;
-  text-transform: uppercase; letter-spacing: .1em; }
+.btform label { display: flex; flex-direction: column; gap: 6px; color: var(--ink-3); font-size: 12px; font-weight: 500; }
 .btform select, .btform input, #bt-runs, #lab-est, #lab-esc, #lab-pos, #lab-ses {
   background: var(--panel-2); color: var(--ink-1); border: 1px solid var(--rule); border-radius: 10px;
-  font: 500 13px var(--sans); padding: 8px 11px; color-scheme: dark; transition: border-color .15s; }
+  font: 500 13px var(--sans); padding: 9px 11px; min-height: 40px; transition: border-color .15s; }
 .btform select:hover, .btform input:hover, #bt-runs:hover { border-color: var(--rule-strong); }
-.btform button { padding: 9px 20px; font-weight: 700; letter-spacing: .1em; font-size: 12px; border-radius: 10px;
-  color: var(--on-accent); background: linear-gradient(180deg, var(--amber-2), var(--amber));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 4px 14px -4px rgba(var(--acc-rgb), .55); }
+.btform button { padding: 10px 20px; font-weight: 600; font-size: 13px; border-radius: 10px;
+  color: var(--btn-ink); background: var(--btn); }
 .btform button.cancel { background: var(--critical); color: #fff; box-shadow: none; }
 .btform button:disabled { background: var(--panel-2); color: var(--ink-3); cursor: default; box-shadow: none; }
 .btbar { height: 4px; background: var(--panel-2); margin-top: 14px; border-radius: 4px; overflow: hidden; }
@@ -341,18 +325,17 @@ tr.best td { background: rgba(var(--good-rgb), .06); }
 .pxbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; }
 .pxbar + .pxbar { border-top: 1px solid var(--line); }
 .pxbar select, .pxbar input, .ticket input, .ticket select { background: var(--panel-2); color: var(--ink-1);
-  border: 1px solid var(--rule); border-radius: 9px; font: 13px var(--mono); padding: 7px 9px; color-scheme: dark; }
+  border: 1px solid var(--rule); border-radius: 9px; font: 500 13px var(--sans); font-variant-numeric: tabular-nums; padding: 8px 9px; }
 .pbtn { padding: 8px 13px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--rule);
   color: var(--ink-1); font-size: 12.5px; font-weight: 600; transition: background .15s, border-color .15s; }
 .pbtn:hover:not(:disabled) { background: var(--panel-3); border-color: var(--rule-strong); }
-.pbtn.on { background: linear-gradient(180deg, var(--amber-2), var(--amber)); color: var(--on-accent); border-color: transparent;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 4px 14px -4px rgba(var(--acc-rgb), .55); }
-.pbtn.on:hover:not(:disabled) { background: linear-gradient(180deg, #fbe2a6, var(--amber-2)); }
+.pbtn.on { background: var(--btn); color: var(--btn-ink); border-color: transparent; }
+.pbtn.on:hover:not(:disabled) { background: var(--btn-hover); }
 .pbtn:disabled { opacity: .4; cursor: default; }
 .seg { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--rule); border-radius: 11px; background: var(--panel); }
-.seg button { padding: 6px 11px; font: 600 12px var(--mono); color: var(--ink-3); border-radius: 8px; }
+.seg button { padding: 7px 12px; font: 600 12.5px var(--sans); color: var(--ink-3); border-radius: 8px; }
 .seg button:hover { color: var(--ink-1); }
-.seg button[aria-pressed="true"] { background: var(--panel); color: var(--ink-1); box-shadow: 0 1px 2px rgba(16, 24, 40, .12); }
+.seg button[aria-pressed="true"] { background: var(--panel-3); color: var(--ink-1); }
 .pxlab { color: var(--ink-3); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
 .pxsep { width: 1px; height: 22px; background: var(--rule); }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -379,9 +362,9 @@ tr.best td { background: rgba(var(--good-rgb), .06); }
 #pr-chart:hover .prbadge { opacity: 0; }   /* al pasar el mouse manda la leyenda de la vela */
 .prbadge:empty { display: none; }
 .prnow { position: absolute; right: 84px; bottom: 40px; z-index: 3; display: inline-flex; align-items: center; gap: 6px;
-  padding: 7px 12px; border-radius: 999px; font: 600 12px var(--sans); color: var(--on-accent);
-  background: linear-gradient(180deg, var(--amber-2), var(--amber)); box-shadow: 0 6px 18px -6px rgba(0, 0, 0, .6); }
-.prnow:hover { background: linear-gradient(180deg, #fbe2a6, var(--amber-2)); }
+  padding: 7px 12px; border-radius: 999px; font: 600 12px var(--sans); color: var(--btn-ink);
+  background: var(--btn); }
+.prnow:hover { background: var(--btn-hover); }
 @media (max-width: 640px) { .prnow { top: 10px; bottom: auto; right: 68px; padding: 6px 10px; } }
 .prtoasts { position: absolute; top: 34px; right: 140px; z-index: 4; display: flex; flex-direction: column; gap: 6px;
   pointer-events: none; align-items: flex-end; }
@@ -400,15 +383,14 @@ tr.best td { background: rgba(var(--good-rgb), .06); }
 .tk-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .ticket label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--ink-3); min-width: 0; }
 .ticket input, .ticket select { width: 100%; min-width: 0; }
-.tk-sum { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; font: 12px var(--mono); color: var(--ink-3); }
+.tk-sum { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; font: 13px var(--sans); color: var(--ink-3); }
 .tk-sum b { font-weight: 700; }
 .bs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.bs button { display: flex; flex-direction: column; gap: 2px; padding: 11px 14px; border-radius: 12px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25); }
-.bs small { font: 700 11px var(--sans); text-transform: uppercase; letter-spacing: .06em; opacity: .9; }
-.bs b { font: 700 17px var(--mono); }
-.bs .sell { background: linear-gradient(180deg, #ff7a8a, var(--critical)); color: #fff; align-items: flex-start; }
-.bs .buy { background: linear-gradient(180deg, #5fe0a8, var(--good)); color: #04130a; align-items: flex-end; }
+.bs button { display: flex; flex-direction: column; gap: 2px; padding: 11px 14px; border-radius: 12px; }
+.bs small { font: 600 13px var(--sans); }
+.bs b { font: 600 17px var(--sans); font-variant-numeric: tabular-nums; }
+.bs .sell { background: var(--critical); color: #1d0508; align-items: flex-start; }
+.bs .buy { background: var(--good); color: #04130a; align-items: flex-end; }
 .bs button:disabled { opacity: .35; cursor: default; }
 .poshead { display: flex; align-items: center; gap: 8px; font: 13px var(--mono); color: var(--ink-2); }
 .sidetag { font: 800 11px var(--sans); letter-spacing: .08em; padding: 2px 7px; border-radius: 4px; }
@@ -431,8 +413,8 @@ tr.best td { background: rgba(var(--good-rgb), .06); }
   backdrop-filter: blur(14px); width: max-content; max-width: 300px; }
 #pr-ind.popbox { width: 250px; }
 .acct div { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; display: flex; flex-direction: column; min-width: 0; }
-.acct .k { font-size: 10px; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-3); }
-.acct .v { font: 600 15px var(--mono); white-space: nowrap; margin-top: 2px; }
+.acct .k { font-size: 12px; color: var(--ink-3); }
+.acct .v { font: 600 15px var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; margin-top: 2px; }
 .acct .v small { font-weight: 500; font-size: 11px; color: var(--ink-3); }
 .report { margin: 0; padding: 14px 16px; background: var(--scrim); border: 1px solid var(--line); border-radius: 12px;
   font: 11.5px/1.5 var(--mono); color: var(--ink-2); white-space: pre; overflow: auto; max-height: 520px; }
@@ -449,20 +431,6 @@ tr.best td { background: rgba(var(--good-rgb), .06); }
   .prbadge { top: auto; bottom: 30px; }
 }
 
-/* ── central de bots ── */
-.sumt td { white-space: normal; vertical-align: top; }
-.sumt .who { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--ink-1); white-space: nowrap; }
-.sumt .who i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
-.sumt .sub { display: block; color: var(--ink-3); font-size: 11.5px; font-weight: 400; margin-top: 2px; }
-.sumt .nowm { display: none; }
-.sumt tr.child td:first-child { padding-left: 30px; }
-tr.go { cursor: pointer; }
-.sumt tr.child .who { font-weight: 500; color: var(--ink-2); }
-.sumt tr.off td { opacity: .5; }
-.sumt .lab { color: var(--ink-3); font-size: 12px; min-width: 200px; }
-@media (max-width: 640px) { .sumt .hide-s { display: none; }
-  .sumt td, .sumt th { padding: 10px 8px; } .sumt tr.child td:first-child { padding-left: 16px; }
-  .sumt td.t { white-space: nowrap; } }
 .newsbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -4px 0 18px; padding: 11px 14px;
   border-radius: 12px; background: var(--panel); border: 1px solid var(--rule); font-size: 13px; color: var(--ink-2); }
 .newsbar b { color: var(--ink-1); font-weight: 600; margin-right: 4px; }
@@ -479,15 +447,13 @@ tr.go { cursor: pointer; }
 .bots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-bottom: 18px; }
 .bot { position: relative; overflow: hidden; --c: var(--amber); --cd: var(--amber-dim); }
 .bot.violet { --c: var(--violet); --cd: var(--violet-dim); }
-.bot::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 120px; pointer-events: none;
-  background: radial-gradient(420px 120px at 0% 0%, var(--cd), transparent 70%); }
 .bot .hd { position: relative; display: flex; align-items: center; gap: 12px; padding: 18px 20px 14px; }
 .bot .av { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none;
   font: 700 15px var(--sans); color: #0b0d12; background: var(--c);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 8px 20px -8px var(--c); }
+  }
 .bot .av img { width: 100%; height: 100%; object-fit: cover; border-radius: 12px; display: block; }
 .bot .av:has(img) { padding: 2px; }
-.bot .nm { font-weight: 700; letter-spacing: .16em; font-size: 14px; }
+.bot .nm { font-weight: 600; font-size: 15px; }
 .bot .st { color: var(--ink-3); font-size: 12px; margin-top: 2px; }
 .bot .hd .r { margin-left: auto; text-align: right; }
 .state { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px; font-size: 12px;
@@ -500,10 +466,10 @@ tr.go { cursor: pointer; }
 .bot .kpis { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px;
   margin: 0 20px; border-radius: 12px; overflow: hidden; background: var(--line); border: 1px solid var(--line); }
 .bot .kpis div { background: var(--panel); padding: 11px 13px; min-width: 0; }
-.bot .kpis .k { font-size: 10.5px; color: var(--ink-3); text-transform: uppercase; letter-spacing: .1em; font-weight: 600; }
-.bot .kpis .v { font: 600 19px var(--mono); margin-top: 5px; letter-spacing: -.02em; white-space: nowrap; }
+.bot .kpis .k { font-size: 12px; color: var(--ink-3); }
+.bot .kpis .v { font: 600 19px var(--sans); font-variant-numeric: tabular-nums; margin-top: 5px; letter-spacing: -.02em; white-space: nowrap; }
 .bot .kpis .s { font: 11px var(--mono); color: var(--ink-3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bot h4 { margin: 18px 20px 8px; font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
+.bot h4 { margin: 20px 20px 8px; font-size: 13px; color: var(--ink-1); font-weight: 600; }
 .feed { list-style: none; margin: 0 20px; padding: 0; }
 .feed li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line);
   font-size: 13px; line-height: 1.5; color: var(--ink-2); }
@@ -540,28 +506,28 @@ tr.go { cursor: pointer; }
 .calnav button { width: 28px; height: 28px; border-radius: 8px; background: var(--panel-2); color: var(--ink-1); font-size: 16px; line-height: 1; }
 .calnav button:disabled { opacity: .3; }
 .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(0, 1.15fr); gap: 4px; }
-.cal .hd { font-size: 10px; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-3); text-align: center; padding: 2px 0 4px; font-weight: 600; }
+.cal .hd { font-size: 12px; color: var(--ink-3); text-align: center; padding: 2px 0 4px; font-weight: 600; }
 .cal .d { position: relative; min-height: 74px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line);
   padding: 6px 7px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start;
   text-align: left; color: var(--ink-2); min-width: 0; }
 .cal .d .v { max-width: 100%; }
 .tile.sm .fig { font-size: 22px; white-space: nowrap; }
 .cal .d.out { background: transparent; border-color: transparent; }
-.cal .d .dn { font: 500 11px var(--mono); color: var(--ink-3); }
-.cal .d .v { font: 600 13px var(--mono); letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cal .d .c { font: 10.5px var(--mono); color: var(--ink-3); }
+.cal .d .dn { font: 500 11px var(--sans); color: var(--ink-3); }
+.cal .d .v { font: 600 13px var(--sans); letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal .d .c { font: 11px var(--sans); color: var(--ink-3); }
 .cal .d.has { cursor: pointer; }
 .cal .d.has:hover { border-color: var(--rule-strong); }
-.cal .d.win { background: rgba(var(--good-rgb), var(--a, .14)); border-color: rgba(var(--good-rgb), .35); }
-.cal .d.loss { background: rgba(var(--bad-rgb), var(--a, .14)); border-color: rgba(var(--bad-rgb), .35); }
+.cal .d.win { background: rgba(var(--good-rgb), var(--a, .14)); border-color: transparent; }
+.cal .d.loss { background: rgba(var(--bad-rgb), var(--a, .14)); border-color: transparent; }
 .cal .d.win .v { color: var(--good); } .cal .d.loss .v { color: var(--critical); }
 .cal .d.istoday { box-shadow: inset 0 0 0 1.5px var(--amber); }
 .cal .d.sel { outline: 2px solid var(--ink-1); outline-offset: 1px; }
 .cal .wk { border-radius: 10px; background: var(--panel-3); padding: 6px 8px; display: flex; flex-direction: column;
   justify-content: center; gap: 2px; min-height: 74px; min-width: 0; }
-.cal .wk .k { font-size: 9.5px; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-3); }
-.cal .wk .v { font: 600 13px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cal .wk .c { font: 10.5px var(--mono); color: var(--ink-3); }
+.cal .wk .k { font-size: 11px; color: var(--ink-3); }
+.cal .wk .v { font: 600 13px var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal .wk .c { font: 11px var(--sans); color: var(--ink-3); }
 .dayx { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
 .dayx h5 { margin: 0 0 8px; font-size: 12px; color: var(--ink-1); font-weight: 600; display: flex; gap: 10px; align-items: baseline; }
 .vtag2 { font: 600 10.5px var(--mono); padding: 1px 6px; border-radius: 5px; background: var(--panel-3); color: var(--ink-2); }
@@ -578,7 +544,7 @@ tr.go { cursor: pointer; }
 .golink:hover { color: var(--amber-2); }
 .strat .det { display: block; width: 100%; text-align: left; font: 12px var(--mono); color: var(--ink-2); background: none; padding: 2px 0; }
 .strat .det:hover { color: var(--ink-1); }
-.strat .code { font: 700 13px var(--mono); letter-spacing: .04em; color: var(--ink-1); }
+.strat .code { font: 600 14px var(--sans); color: var(--ink-1); }
 .strat .sname { display: block; color: var(--ink-3); font-size: 12px; margin-top: 4px; }
 .strat .labrun { margin-top: 6px; color: var(--ink-2); }
 .stag.todo { background: rgba(123, 150, 255, .10); color: var(--info); border: 1px dashed rgba(123, 150, 255, .4); }
@@ -597,8 +563,9 @@ tr.go { cursor: pointer; }
 .strat .t1 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .strat b { font-weight: 600; font-size: 14px; }
 .strat p { margin: 8px 0 0; color: var(--ink-2); font-size: 12.5px; line-height: 1.55; }
-.strat .lab { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font: 12px var(--mono); color: var(--ink-3); line-height: 1.5; }
-.stag { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; }
+.strat .lab { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font: 12.5px var(--sans); color: var(--ink-3); line-height: 1.5; }
+.stag { font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 999px; }
+.stag::first-letter { text-transform: uppercase; } .stag { display: inline-block; }
 .stag.live { background: var(--good-dim); color: var(--good); }
 .stag.study { background: var(--amber-dim); color: var(--amber); }
 .stag.par { background: rgba(123, 150, 255, .14); color: var(--info); }
@@ -675,7 +642,7 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
   .symtabs { order: 4; }
   .quote { order: 5; flex: 1; } .quote .last { font-size: 20px; }
   .today { order: 6; }
-  .ctl { order: 7; width: 100%; } .ctl button { flex: 1; justify-content: center; }
+  .ctl { order: 6; } .today { display: none; }
   .banner { margin: 4px 16px 0; }
   main { padding: 6px 16px 24px; }
   #chart { height: 360px; }
@@ -687,15 +654,14 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
   .board { display: flex; flex-direction: column-reverse; }
   /* la barra de arriba se va al bajar: deja la pantalla para el contenido */
   .top { position: relative; padding: calc(10px + env(safe-area-inset-top)) 16px 8px; gap: 8px; }
-  .quote { padding: 6px 12px; } .quote .last { font-size: 18px; }
+  .quote { padding: 9px 12px; min-width: 0; } .quote .last { font-size: 16px; } .quote .chg { white-space: nowrap; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
   .today .v { font-size: 15px; }
   .ctl button { padding: 8px 10px; font-size: 13px; }
   /* abajo solo las pestañas; fondo y color se eligen en Sistema → Apariencia */
-  .sidebar .sbacc, .sidebar .themebtn { display: none !important; }
+  .sidebar .themebtn { display: none !important; }
   .tabs .lb { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; }
   .hsrc { gap: 5px; } .hsrc button { padding: 5px 9px; font-size: 11.5px; }
   .hsrc .sep { margin-top: 2px; }
-  .sumt .nowm { display: block; white-space: normal; margin-top: 3px; max-width: 200px; }
 }
 .pushk { display: grid; gap: 8px; }
 .pushk label { display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--ink-1); }
@@ -707,7 +673,6 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
   box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .18); transition: transform .15s; }
 .accpick button:hover { transform: scale(1.12); }
 .accpick button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--sw); }
-.sbacc { padding: 4px 12px; } .sbacc span { font-size: 13px; color: var(--ink-2); margin-right: auto; }
 .accpick.big { flex-wrap: wrap; gap: 10px; }
 .accpick.big button { width: auto; height: auto; padding: 7px 14px 7px 30px; border-radius: 999px; position: relative;
   background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rule); }
@@ -717,7 +682,7 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
 .accpick.big button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--sw); }
 .appear { display: flex; flex-wrap: wrap; gap: 18px 32px; align-items: center; }
 .appear > div { display: flex; flex-direction: column; gap: 8px; }
-.appear .k { font: 700 10px var(--display); letter-spacing: .18em; text-transform: uppercase; color: var(--ink-3); }
+.appear .k { font-size: 12px; color: var(--ink-3); }
 
 /* ── Panel: una tarjeta por set up (nunca sumados) ── */
 .sutitle { margin: 0 0 10px; font-size: 15px; font-weight: 650; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
@@ -726,71 +691,128 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
 .chrow { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--rule); font-size: 12.5px; }
 .chrow span { color: var(--ink-3); font-family: var(--mono); font-size: 11.5px; text-align: right; min-width: 0; overflow-wrap: anywhere; }
 .chrow.off { opacity: .55; }
-.pdfbtn { margin-left: auto; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--rule-strong);
-  background: transparent; color: var(--ink-1); font: 600 12px var(--sans); cursor: pointer; }
-.pdfbtn:hover { border-color: rgba(var(--acc-rgb), .6); }
+.pdfbtn { padding: 7px 12px; border-radius: 9px; border: 1px solid var(--rule); background: var(--panel-2); color: var(--ink-1);
+  font: 600 12.5px var(--sans); cursor: pointer; }
+.pdfbtn:hover { background: var(--panel-3); }
 .pdfbtn:disabled { opacity: .6; cursor: progress; }
-.sugrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin-bottom: 20px; }
-.sucard { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: var(--r); text-align: left; color: var(--ink-1);
-  background: var(--sheen), var(--panel); border: 1px solid var(--rule); box-shadow: var(--lift); min-width: 0; transition: border-color .15s, transform .15s; }
-.sucard:hover { transform: translateY(-1px); border-color: var(--rule-strong); }
-.sucard.on { border-color: rgba(var(--acc-rgb), .6); box-shadow: 0 0 0 1px rgba(var(--acc-rgb), .35), var(--lift); }
-.sucard.off { opacity: .55; }
-.sucard .sh { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.sucard .sh b { font: 700 15px var(--sans); }
-.sucard .sh span { font: 700 11px var(--display); letter-spacing: .1em; color: var(--amber); }
-.sucard .sh i { font-style: normal; font-size: 11px; color: var(--ink-3); margin-left: auto; }
-.sucard .stot { display: flex; align-items: baseline; gap: 8px; }
-.sucard .stot b { font: 700 26px var(--display); letter-spacing: -.02em; }
-.sucard .stot small, .sucard .sday { font: 500 12px var(--mono); color: var(--ink-3); }
-.sucard .sday b { font-weight: 700; }
-.sucard .sfo { align-self: flex-start; padding: 3px 10px; border-radius: 999px; font: 700 11.5px var(--sans);
-  color: var(--ink-1); background: var(--veil-2); }
-.sucard .sfo::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px;
-  border-radius: 50%; vertical-align: 1px; background: var(--ink-3); }
-.sucard .sfo.ok::before { background: var(--good); }
-.sucard .sfo.bad::before { background: var(--critical); }
-@media (max-width: 760px) { .sugrid { grid-template-columns: minmax(0, 1fr); gap: 10px; } }
+/* sub-pestañas dentro de una pantalla */
+.subt { display: flex; gap: 4px; margin: 0 0 18px; border-bottom: 1px solid var(--rule); overflow-x: auto; scrollbar-width: none; }
+.subt::-webkit-scrollbar { display: none; }
+.subt button { flex: none; padding: 10px 14px 12px; font-size: 14px; font-weight: 500; color: var(--ink-3); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.subt button:hover { color: var(--ink-1); }
+.subt button[aria-pressed="true"] { color: var(--ink-1); font-weight: 600; border-color: var(--amber); }
+.subt .run { display: inline-block; margin-left: 7px; padding: 1px 7px; border-radius: 99px; font-size: 11.5px; background: var(--amber-dim); color: var(--amber); }
+.sub-off { display: none !important; }
+
+/* ── Panel: el set up elegido y la lista de todos (nunca sumados) ── */
+.ovw { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 18px; margin-bottom: 18px; }
+.hero { padding: 22px 24px 20px; display: flex; flex-direction: column; min-height: 470px; }
+.hero .hh { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; color: var(--ink-2); }
+.hero .hh b { color: var(--ink-1); font-weight: 600; }
+.hero .hh .r { margin-left: auto; display: flex; gap: 8px; }
+.hero .tot { font: 600 clamp(40px, 5vw, 60px)/1 var(--sans); letter-spacing: -.045em; font-variant-numeric: tabular-nums; margin: 16px 0 8px; }
+.hero .cap { font-size: 13.5px; color: var(--ink-3); }
+.hero .cv { position: relative; flex: 1; min-height: 190px; margin: 18px 0 0; touch-action: pan-y; }
+.hero .cv svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.hero .cv .none { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-3); font-size: 13.5px; text-align: center; }
+.hero .cx { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--rule-strong); pointer-events: none; }
+.hero .cx i { position: absolute; left: -5px; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--panel); }
+.hero .tip { position: absolute; top: 0; padding: 7px 10px; border-radius: 9px; background: var(--pop); border: 1px solid var(--rule-strong);
+  font-size: 12px; color: var(--ink-2); white-space: nowrap; pointer-events: none; line-height: 1.45; }
+.hero .tip b { display: block; font-size: 14px; }
+.hero .axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-3); padding: 8px 0 16px; }
+.hero .facts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; border-top: 1px solid var(--line); padding-top: 16px; margin: 0; }
+.hero .facts div { min-width: 0; padding-right: 12px; }
+.hero .facts dt { font-size: 12.5px; color: var(--ink-3); }
+.hero .facts dd { margin: 3px 0 0; font: 600 17px var(--sans); letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rank { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.rank .rh { display: flex; align-items: center; gap: 10px; padding: 16px 18px 10px; }
+.rank .rh h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -.01em; margin-right: auto; }
+.rank .rh select { font: 500 12.5px var(--sans); color: var(--ink-2); background: transparent; border: 0; padding: 6px 2px; cursor: pointer; }
+.rows { flex: 1 1 0; min-height: 300px; overflow-y: auto; padding: 0 8px 8px; }
+.rw { display: grid; grid-template-columns: 30px minmax(0, 1fr) 62px 84px; gap: 10px; align-items: center; width: 100%; padding: 9px 10px;
+  border-radius: 10px; text-align: left; transition: background .12s; }
+.rw:hover { background: var(--veil-2); }
+.rw.on { background: var(--panel-3); }
+.rw .n { font: 600 12.5px var(--sans); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.rw .n.off { opacity: .5; }
+.rw .nm { min-width: 0; }
+.rw .nm b { display: block; font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rw .nm small, .rw .am small { display: block; font-size: 12px; color: var(--ink-3); margin-top: 1px; white-space: nowrap; }
+.rw svg { width: 62px; height: 26px; overflow: visible; }
+.rw .am { text-align: right; font-variant-numeric: tabular-nums; }
+.rw .am b { font-size: 14px; font-weight: 600; letter-spacing: -.01em; }
+.rmore { display: none; }
+.fo { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--ink-2); }
+.fo::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); }
+.fo.ok::before { background: var(--good); } .fo.bad::before { background: var(--critical); }
+@media (max-width: 1320px) { .ovw { grid-template-columns: minmax(0, 1fr) 340px; } .rw { grid-template-columns: 26px minmax(0, 1fr) 84px; } .rw svg { display: none; } }
+@media (max-width: 1040px) { .ovw { grid-template-columns: minmax(0, 1fr); } .rows { flex: none; max-height: 420px; min-height: 0; }
+  .rw { grid-template-columns: 30px minmax(0, 1fr) 62px 84px; } .rw svg { display: block; } }
+@media (max-width: 760px) {
+  .ovw { gap: 12px; margin-bottom: 12px; }
+  .hero { padding: 18px 16px 16px; min-height: 0; } .hero .cv { min-height: 150px; flex: none; }
+  .hero .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 0; }
+  .hero .hh .r { margin-left: 0; width: 100%; }
+  .rows { max-height: none; overflow: visible; } .rows.few .rw:nth-child(n+7):not(.on) { display: none; }
+  .rmore { display: block; margin: 0 12px 12px; padding: 11px; border-radius: 10px; background: var(--panel-2); font-size: 13.5px; font-weight: 600; }
+  .subt { margin: 0 -16px 14px; padding: 0 10px; }
+}
+
+/* ── comparar backtests ── */
+.g-2 .pb.tight td, .g-2 .pb.tight th { padding-left: 9px; padding-right: 9px; } .g-2 .pb.tight td:first-child, .g-2 .pb.tight th:first-child { padding-left: 18px; white-space: normal; }
+.cmp td, .cmp th { text-align: right; } .cmp td:first-child, .cmp th:first-child { text-align: left; }
+.cmp th button { color: inherit; font: inherit; } .cmp th button:hover { color: var(--ink-1); }
+.cmp th button[aria-pressed="true"] { color: var(--ink-1); font-weight: 600; }
+.cmp tr.go td { cursor: pointer; } .cmp tr.on td { background: var(--panel-3); }
+.cmp tr.on td:first-child { box-shadow: inset 2px 0 0 var(--amber); }
+.cmp td.nm { color: var(--ink-1); font-weight: 600; } .cmp td.nm small { display: block; color: var(--ink-3); font-weight: 400; font-size: 12px; }
+.cmp tr.grp td { text-align: left; background: var(--panel-2); color: var(--ink-2); font-size: 12.5px; padding: 9px 14px; }
+.cmp tr.grp b { color: var(--ink-1); font-weight: 600; }
+.cmp .net { font-weight: 600; font-variant-numeric: tabular-nums; }
+.cmp .bar { display: block; height: 3px; border-radius: 2px; margin: 5px 0 0 auto; }
+.cmp tr.grp td, .cmp td.nm { white-space: normal; }
+@media (max-width: 760px) { .cmp .hide-s { display: none; } .cmp td, .cmp th { padding: 11px 7px; font-size: 12.5px; } .cmp td:first-child, .cmp th:first-child { padding-left: 14px; }
+  .cmp td:last-child, .cmp th:last-child { padding-right: 14px; } .cmp th:nth-last-child(2), .cmp td:nth-last-child(2) { padding-right: 14px; } }
+
+/* ── Bots: lista de set ups con interruptor ── */
+.bl { list-style: none; margin: 0; padding: 0 0 6px; }
+.bl li { display: grid; grid-template-columns: 34px minmax(0, 1fr) 120px 130px 44px; gap: 14px; align-items: center; padding: 13px 20px; border-top: 1px solid var(--line); cursor: pointer; }
+.bl li:first-child { border-top: 0; } .bl li:hover { background: var(--veil); } .bl li.off > :not(.sw2) { opacity: .5; }
+.bl .n { font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.bl b { font-weight: 600; font-size: 14px; } .bl p { margin: 2px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--ink-3); max-width: 72ch; }
+.bl .st { font-size: 12px; margin-left: 8px; color: var(--good); font-weight: 500; }
+.bl .am { text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; } .bl .am b { font-size: 14.5px; } .bl .am small { display: block; font-size: 12px; color: var(--ink-3); }
+.bl .sw2 { justify-self: end; }
+@media (max-width: 760px) { .bl li { grid-template-columns: 26px minmax(0, 1fr) auto 40px; gap: 10px; padding: 12px 14px; } .bl .day { display: none; }
+  .bl p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } }
+.hsel { width: 100%; max-width: 460px; text-overflow: ellipsis; background: var(--panel-2); color: var(--ink-1); border: 1px solid var(--rule); border-radius: 10px; font: 500 14px var(--sans); padding: 10px 12px; }
+.sysg { columns: 2; column-gap: 18px; } .sysg > .card { break-inside: avoid; }
+@media (max-width: 1040px) { .sysg { columns: 1; } }
 
 /* ── diario (Panel): saludo, resumen del mes, indicadores y calendario ── */
 .pill2 { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px;
   font: 700 10.5px var(--display); letter-spacing: .2em; text-transform: uppercase; color: var(--amber);
   background: rgba(var(--acc-rgb), .1); border: 1px solid rgba(var(--acc-rgb), .35); white-space: nowrap; }
 .pill2.bad { color: var(--critical); background: rgba(var(--bad-rgb), .1); border-color: rgba(var(--bad-rgb), .35); }
-.review { width: 100%; display: flex; align-items: center; gap: 16px; padding: 14px 18px; margin-bottom: 18px; text-align: left;
-  border-radius: var(--r); border: 1px solid rgba(var(--acc-rgb), .3); color: var(--ink-1);
-  background: linear-gradient(90deg, rgba(var(--acc-rgb), .14), rgba(var(--acc-rgb), .03) 70%), var(--panel);
-  box-shadow: 0 0 0 1px rgba(var(--acc-rgb), .04), 0 18px 40px -26px rgba(var(--acc-rgb), .55); }
-.review:hover { border-color: rgba(var(--acc-rgb), .55); }
-.review .rt { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
-.review .rk { font: 700 10.5px var(--display); letter-spacing: .2em; text-transform: uppercase; color: var(--amber); }
-.review .rv { font: 600 14px var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.review .rv .num { font-weight: 700; }
-.review .go2 { flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px;
-  font: 700 11px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--on-accent);
-  background: var(--amber); box-shadow: 0 8px 22px -10px rgba(var(--acc-rgb), .9); }
-.review .go2 svg { width: 12px; height: 12px; fill: currentColor; }
-.jgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; margin-bottom: 18px; align-items: start; }
 .jcal .calhd { display: flex; align-items: center; gap: 10px; padding: 16px 18px 6px; flex-wrap: wrap; }
-.jcal .calhd b { font: 700 15px var(--sans); text-transform: capitalize; min-width: 130px; }
-.jcal .calhd .sum { margin-left: auto; font: 600 12px var(--mono); color: var(--ink-3); }
+.jcal .calhd b { font: 600 15px var(--sans); text-transform: capitalize; }
+.jcal .calhd .mini { margin-left: auto; } .jcal .calhd .sum { margin-left: auto; font: 500 13px var(--sans); font-variant-numeric: tabular-nums; color: var(--ink-3); }
 .jcal .calhd button.nav { width: 30px; height: 30px; border-radius: 9px; background: var(--panel-2); border: 1px solid var(--line); font-size: 16px; line-height: 1; }
 .jcal .calhd button.nav:disabled { opacity: .3; }
-.jcal .calhd .mini { padding: 6px 11px; border-radius: 999px; font: 700 10.5px var(--display); letter-spacing: .12em; text-transform: uppercase;
-  color: var(--amber); border: 1px solid rgba(var(--acc-rgb), .35); background: rgba(var(--acc-rgb), .08); }
-.jc { display: grid; gap: 6px; padding: 8px 18px 18px; }
-.jc .hd { font: 600 10px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); text-align: center; padding-bottom: 2px; }
-.jc .d { position: relative; min-height: 78px; border-radius: 12px; padding: 8px 9px; display: flex; flex-direction: column;
+.jcal .calhd .mini { padding: 7px 12px; border-radius: 9px; font: 600 12.5px var(--sans);
+  color: var(--ink-1); border: 1px solid var(--rule); background: var(--panel-2); }
+.jcal .calhd .mini:hover { background: var(--panel-3); }
+.jc { display: grid; gap: 5px; padding: 8px 18px 18px; }
+.jc .hd { font: 500 12px var(--sans); color: var(--ink-3); text-align: center; padding-bottom: 2px; }
+.jc .d { position: relative; min-height: 58px; border-radius: 9px; padding: 6px 7px; display: flex; flex-direction: column;
   justify-content: space-between; background: var(--panel-2); border: 1px solid var(--line); min-width: 0; text-align: left; color: var(--ink-3); }
 .jc .d.out { background: transparent; border-color: transparent; }
-.jc .d .dn { position: absolute; top: 7px; right: 9px; font: 600 10.5px var(--mono); color: var(--ink-3); }
-.jc .d .v { font: 700 14px var(--display); letter-spacing: -.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  max-width: calc(100% - 16px); margin-top: 14px; }
-.jc .d .wl { font: 600 10px var(--mono); color: var(--ink-3); align-self: flex-end; white-space: nowrap; }
-.jc .d.win { background: linear-gradient(160deg, rgba(var(--good-rgb), calc(var(--a) + .06)), rgba(var(--good-rgb), var(--a)));
-  border-color: rgba(var(--good-rgb), .42); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05); }
-.jc .d.loss { background: linear-gradient(160deg, rgba(var(--bad-rgb), calc(var(--a) + .06)), rgba(var(--bad-rgb), var(--a)));
-  border-color: rgba(var(--bad-rgb), .42); }
+.jc .d .dn { position: absolute; top: 5px; right: 7px; font: 500 11px var(--sans); color: var(--ink-3); }
+.jc .d .v { font: 600 12.5px var(--display); letter-spacing: -.02em; white-space: nowrap; margin-top: auto; }
+.jc .d .wl { display: none; }
+.jc .d.win { background: rgba(var(--good-rgb), var(--a)); border-color: transparent; }
+.jc .d.loss { background: rgba(var(--bad-rgb), var(--a)); border-color: transparent; }
 .jc .d.win .v { color: var(--good); } .jc .d.loss .v { color: var(--critical); }
 .jc .d.has { cursor: pointer; transition: transform .15s, border-color .15s; }
 .jc .d.has:hover { transform: translateY(-1px); border-color: var(--ink-3); }
@@ -803,15 +825,11 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
 .jtr .t { font: 500 11.5px var(--mono); color: var(--ink-3); }
 .jtr .lbl { color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .jtr .u { font: 700 13px var(--display); text-align: right; }
-@media (max-width: 1180px) { .jgrid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
-  .review { flex-wrap: wrap; } .review .go2 { width: 100%; justify-content: center; }
-  .jc { gap: 4px; padding: 6px 10px 14px; } .jc .d { min-height: 58px; padding: 6px; border-radius: 9px; }
-  .jc .d .v { font-size: 11px; margin-top: 12px; max-width: 100%; } .jc .d .wl { display: none; } .jc .d .dn { font-size: 9.5px; top: 5px; right: 6px; }
-  .jbar .hsrc { flex-wrap: nowrap; overflow-x: auto; width: 100%; padding-bottom: 2px; scrollbar-width: none; }
+  .jcal .calhd { padding: 14px 14px 6px; }
+  .jc { gap: 4px; padding: 6px 10px 14px; }   .jbar .hsrc { flex-wrap: nowrap; overflow-x: auto; width: 100%; padding-bottom: 2px; scrollbar-width: none; }
   .jbar .hsrc::-webkit-scrollbar { display: none; }
   .jbar .hsrc button { flex: none; }
-  .review .rv { white-space: normal; }
 }
 
 /* ── resumen del mes: historias a pantalla completa ── */
@@ -895,15 +913,12 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
   </nav>
   <div class="sbfill"></div>
   <div class="sbcard" id="sb-bots">
-    <div class="sbh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg><b>Tus bots</b></div>
     <div class="sbrow"><span class="dot" id="sb-ghost-dot"></span>GHOST<span class="sbv" id="sb-ghost">—</span></div>
     <div class="sbrow"><span class="dot" id="sb-orbit-dot"></span>ORBIT<span class="sbv" id="sb-orbit">—</span></div>
     <div class="sbrow"><span class="dot" id="sb-setups-dot"></span>Set ups<span class="sbv" id="sb-setups">—</span></div>
-    <button type="button" class="sbbtn" data-go="bots">Ver central de bots →</button>
   </div>
   <div class="sbuser" id="sb-user" hidden><span class="av" id="sb-av">·</span><span class="who"><b id="sb-name"></b><small id="sb-role"></small></span>
     <button type="button" id="sb-out" title="Cerrar sesión" aria-label="Cerrar sesión"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg></button></div>
-  <div class="accpick sbacc" role="group" aria-label="Color de la página"><span>Color</span><button type="button" data-acc="blue" style="--sw:#3b82f6" aria-label="Azul"></button><button type="button" data-acc="orange" style="--sw:#f7891f" aria-label="Naranja"></button><button type="button" data-acc="violet" style="--sw:#8b5cf6" aria-label="Violeta"></button><button type="button" data-acc="green" style="--sw:#22c55e" aria-label="Verde"></button></div>
   <button type="button" class="themebtn" id="theme-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span id="theme-t">Modo oscuro</span></button>
 </aside>
 <div class="mainwrap">
@@ -932,22 +947,20 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
   <!-- ═════════ 1 · PANEL ═════════ -->
   <section class="view" id="v-panel" data-active>
     <div id="journal">
-      <h3 class="sutitle">Tus set ups <span>cada uno por separado · toca uno para ver su mes</span>
-        <button type="button" class="pdfbtn" id="j-pdf">Descargar récord (PDF)</button></h3>
-      <div class="sugrid" id="j-setups"></div>
-      <button type="button" class="review" id="j-review" hidden></button>
-      <div class="jgrid">
-        <div class="card jcal">
-          <div class="calhd"><button type="button" class="nav" id="j-prev" aria-label="Mes anterior">‹</button><b id="j-title"></b>
-            <button type="button" class="nav" id="j-next" aria-label="Mes siguiente">›</button>
-            <button type="button" class="mini" id="j-play">▶ Resumen</button><span class="sum" id="j-sum"></span></div>
-          <div class="jc" id="j-cal"></div><div class="jday" id="j-day"></div></div>
+      <div class="ovw">
+        <section class="card hero" id="j-hero" aria-label="Set up elegido"></section>
+        <section class="card rank" aria-label="Tus set ups">
+          <div class="rh"><h2>Tus set ups</h2>
+            <select id="j-sort" aria-label="Ordenar"><option value="total">Mayor ganancia</option><option value="day">Hoy</option><option value="n">Número</option></select>
+            <button type="button" class="pdfbtn" id="j-pdf" title="Descargar el récord en PDF">PDF</button></div>
+          <div class="rows few" id="j-setups"></div>
+          <button type="button" class="rmore" id="j-more"></button>
+        </section>
       </div>
-    </div>
-    <div class="board">
+    <div class="board mb">
       <div class="card chartcard">
         <div class="chartbar"><b id="chart-title">—</b><span id="lastbar"></span><div class="fill"></div>
-          <button type="button" id="b-live">EN VIVO</button></div>
+          <button type="button" id="b-live">En vivo</button></div>
         <div id="chart"><div id="chartmsg">Cargando gráfico…</div></div>
         <div class="legendrow">
           <span><span class="sw" style="background:var(--zone)"></span>Zona que vigila el bot</span>
@@ -958,21 +971,28 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
       </div>
       <aside class="side">
         <div class="card now"><h3>Ahora</h3><div class="body" id="now"></div></div>
+        <div class="card jcal">
+          <div class="calhd"><button type="button" class="nav" id="j-prev" aria-label="Mes anterior">‹</button><b id="j-title"></b>
+            <button type="button" class="nav" id="j-next" aria-label="Mes siguiente">›</button>
+            <button type="button" class="mini" id="j-play">Ver mi mes</button><span class="foot" id="j-who" style="margin:0"></span><span class="sum" id="j-sum"></span></div>
+          <div class="jc" id="j-cal"></div><div class="jday" id="j-day"></div></div>
       </aside>
+    </div>
     </div>
   </section>
 
   <!-- ═════════ BOTS · central ═════════ -->
   <section class="view" id="v-bots">
-    <div class="hubhead">
-      <div class="sum" id="hub-sum"></div>
-    </div>
-    <div class="newsbar" id="hub-news" hidden></div>
-    <div class="card mb" id="hub-sumcard" hidden><h3>Set ups <span class="r">en papel · avisan en Discord al entrar y salir</span></h3>
-      <div class="scroll" style="max-height:none"><table class="sumt" id="hub-table"></table></div></div>
-    <div class="bots" id="hub-bots"><div class="card"><div class="empty">Cargando…</div></div></div>
-    <div class="card"><h3>Estrategias <span class="r">en vivo, en estudio y descartadas por el laboratorio</span></h3>
-      <div class="body"><div class="strats" id="hub-strats"></div></div></div>
+    <div class="subt" data-g="bots"><button type="button" data-p="setups">Set ups</button><button type="button" data-p="versions">Bots y versiones</button><button type="button" data-p="strats">Estrategias</button></div>
+    <div data-pane="bots:setups">
+      <div class="newsbar" id="hub-news" hidden></div>
+      <div class="card" id="hub-sumcard" hidden><h3>Set ups <span class="r" id="hub-on"></span></h3>
+        <p class="foot" style="padding:0 20px;margin:4px 0 10px">Todos en papel. Toca uno para ver su calendario; el interruptor lo prende o lo apaga.</p>
+        <ul class="bl" id="hub-table"></ul></div></div>
+    <div data-pane="bots:versions"><div class="bots" id="hub-bots"><div class="card"><div class="empty">Cargando…</div></div></div></div>
+    <div data-pane="bots:strats">
+      <div class="seg mb" id="hub-sf" role="group" aria-label="Estado"><button type="button" data-f="on" aria-pressed="true">Operando</button><button type="button" data-f="todo" aria-pressed="false">Por probar</button><button type="button" data-f="off" aria-pressed="false">Descartadas</button></div>
+      <div class="strats" id="hub-strats"></div></div>
   </section>
 
   <!-- ═════════ 2 · HISTORIAL ═════════ -->
@@ -983,7 +1003,7 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
           <div class="seg" id="h-money" role="group" aria-label="Dólares">
             <button type="button" data-m="net" aria-pressed="true">Con comisiones</button>
             <button type="button" data-m="gross" aria-pressed="false">Sin comisiones</button></div></div>
-        <div class="hsrc" id="h-src" role="group" aria-label="Versión"></div>
+        <div style="margin-top:12px"><select class="hsel" id="h-src" aria-label="Set up o versión"></select></div>
         <p class="foot" id="h-about"></p>
       </div></div>
     <div class="grid g-4 mb" id="perf-tiles"></div>
@@ -996,8 +1016,9 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
 
     <!-- ═════════ 3 · BACKTEST ═════════ -->
     <section class="view" id="v-backtest">
-      <div class="panel mb">
-        <div class="ph"><span class="mn">BT</span><h2>Nueva prueba</h2><div class="gap"></div>
+      <div class="subt" data-g="bt"><button type="button" data-p="res">Resultados</button><button type="button" data-p="new">Nueva prueba<span class="run" id="bt-run" hidden></span></button><button type="button" data-p="pf">Portafolio</button><button type="button" data-p="lab">Laboratorio</button></div>
+      <div data-pane="bt:new" class="panel mb">
+        <div class="ph"><h2>Nueva prueba</h2><div class="gap"></div>
           <span class="pill"><span class="k">estado</span><span class="v" id="bt-state">—</span></span></div>
         <div class="pb">
           <form class="btform" id="bt-form">
@@ -1005,16 +1026,16 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
             <label>Set up <select id="bt-strategy"></select></label>
             <label>Desde <input type="date" id="bt-start" required></label>
             <label>Hasta <input type="date" id="bt-end" required></label>
-            <button type="submit" id="bt-go">CORRER</button>
-            <button type="button" class="cancel" id="bt-cancel" hidden>CANCELAR</button>
+            <button type="submit" id="bt-go">Correr</button>
+            <button type="button" class="cancel" id="bt-cancel" hidden>Cancelar</button>
           </form>
           <div class="stratinfo" id="bt-info"></div>
           <div class="btbar" id="bt-bar" hidden><div id="bt-fill"></div></div>
           <div class="btnote" id="bt-note"></div>
         </div>
       </div>
-      <div class="panel mb">
-        <div class="ph"><span class="mn">LAB</span><h2>Laboratorio de estrategias</h2><div class="gap"></div>
+      <div data-pane="bt:lab" class="panel mb">
+        <div class="ph"><h2>Laboratorio de estrategias</h2><div class="gap"></div>
           <span class="pill"><span class="v" id="lab-state">—</span></span></div>
         <div class="pb" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           <select id="lab-est" aria-label="Estudio"><option value="todo">Todas las ideas</option><option value="apertura">Ruptura de apertura a fondo</option><option value="zonas">Zonas en 1, 5 y 15 min</option><option value="proteccion">Cómo asegurar ganancia (GHOST)</option><option value="nuevas">Estrategias nuevas (MURO, RELLENO, TRAMPA…)</option></select>
@@ -1028,8 +1049,8 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
           "Escalado al precio": los límites en puntos crecen con el NQ (50 pts a 15,000 = 100 pts a 30,000).</p>
         <div class="pb" id="lab-wrap" hidden><pre class="report" id="lab-out"></pre></div>
       </div>
-      <div class="panel mb">
-        <div class="ph"><span class="mn">PF</span><h2>Portafolio (COSECHA)</h2><div class="gap"></div>
+      <div data-pane="bt:pf" class="panel mb">
+        <div class="ph"><h2>Portafolio COSECHA</h2><div class="gap"></div>
           <span class="pill"><span class="v" id="pf-state">—</span></span></div>
         <div class="pb" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           <label class="btform" style="display:flex;gap:6px;align-items:center">$ al mes
@@ -1043,45 +1064,48 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
           oportunidad. Lo compara contra comprar QQQ o VOO cada mes, y contra los ETFs que escribas. Solo papel.</p>
         <div class="pb" id="pf-wrap" hidden><pre class="report" id="pf-out"></pre></div>
       </div>
+      <div data-pane="bt:res">
+      <div class="panel mb"><div class="ph"><h2>Compara tus pruebas</h2><div class="gap"></div><span class="foot" style="margin:0" id="bt-cnt"></span></div>
+        <div class="pb tight scroll" id="bt-compare" style="max-height:560px"></div></div>
       <div class="panel mb">
-        <div class="ph"><span class="mn">RES</span><h2>Resultados</h2><div class="gap"></div>
-          <select id="bt-runs" aria-label="Backtest guardado"></select></div>
+        <div class="ph"><h2 id="bt-title">Detalle</h2></div>
         <div class="pb" id="bt-head"></div>
         <div class="pb" style="display:flex;gap:8px;flex-wrap:wrap;padding-top:0">
-          <button class="pbtn" id="bt-rep-summary" type="button">Ver resumen completo</button>
+          <button class="pbtn" id="bt-rep-fondeo" type="button">Calculadora de fondeo</button>
           <button class="pbtn" id="bt-rep-filters" type="button">Buscar filtros (prueba a ciegas)</button>
-          <button class="pbtn" id="bt-rep-fondeo" type="button">Calculadora de fondeo</button></div>
+          <button class="pbtn" id="bt-rep-summary" type="button">Resumen en texto</button></div>
         <div class="pb" id="bt-report-wrap" hidden><pre class="report" id="bt-report"></pre></div>
       </div>
       <div class="grid g-4 mb" id="bt-tiles"></div>
       <div class="grid g-2 mb">
         <div class="panel">
-          <div class="ph"><span class="mn">EQ</span><h2>Curva de capital ($, con costos)</h2></div>
+          <div class="ph"><h2>Curva de capital ($, con costos)</h2></div>
           <div class="pb"><div id="bt-equity"></div></div>
         </div>
         <div class="panel">
-          <div class="ph"><span class="mn">STP</span><h2>Manejo del stop · mismas señales</h2></div>
+          <div class="ph"><h2>Manejo del stop · mismas señales</h2></div>
           <div class="pb tight scroll" id="bt-policies"></div>
         </div>
       </div>
       <div class="panel mb">
-        <div class="ph"><span class="mn">RR</span><h2>Objetivos · mismas señales</h2></div>
+        <div class="ph"><h2>Objetivos · mismas señales</h2></div>
         <div class="pb tight scroll" id="bt-targets"></div>
       </div>
       <div class="grid g-2 mb">
         <div class="panel">
-          <div class="ph"><span class="mn">HR</span><h2>Por hora de entrada (ET)</h2></div>
+          <div class="ph"><h2>Por hora de entrada (ET)</h2></div>
           <div class="pb tight scroll" id="bt-hours"></div>
         </div>
         <div class="panel">
-          <div class="ph"><span class="mn">MIX</span><h2>Tipo de señal · filtro · salidas</h2></div>
+          <div class="ph"><h2>Tipo de señal · filtro · salidas</h2></div>
           <div class="pb tight scroll" id="bt-mix"></div>
         </div>
       </div>
       <div class="panel">
-        <div class="ph"><span class="mn">TRD</span><h2>Operaciones</h2><div class="gap"></div>
+        <div class="ph"><h2>Operaciones</h2><div class="gap"></div>
           <span class="pill"><span class="v" id="bt-n">0</span></span></div>
         <div class="pb tight scroll" style="max-height:420px" id="bt-trades"></div>
+      </div>
       </div>
     </section>
 
@@ -1150,20 +1174,8 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
 
   <!-- ═════════ 5 · SISTEMA ═════════ -->
   <section class="view" id="v-system">
-    <div class="card mb" id="push-card"><h3>Notificaciones <span class="r" id="push-state"></span></h3>
-      <div class="body" id="push-body"><p class="foot" style="margin:0">Revisando…</p></div></div>
-    <div class="card mb" id="inst-card"><h3>Instalar como app <span class="r" id="inst-state"></span></h3>
-      <div class="body" id="inst-body"></div></div>
-    <div class="card mb owner-only"><h3>Respaldo <span class="r" id="bk-state"></span></h3>
-      <div class="body"><p class="foot" style="margin:0 0 10px" id="bk-text">Revisando…</p>
-        <button type="button" class="pbtn" id="bk-dl">Descargar respaldo ahora</button></div></div>
-    <div class="card mb"><h3>Apariencia</h3>
-      <div class="body appear">
-        <div><span class="k">Fondo</span><div class="seg" id="ap-theme" role="group" aria-label="Fondo">
-          <button type="button" data-t="dark">Oscuro</button><button type="button" data-t="light">Claro</button></div></div>
-        <div><span class="k">Color</span><div class="accpick big" role="group" aria-label="Color de la página"><button type="button" data-acc="blue" style="--sw:#3b82f6" aria-label="Azul"><b>Azul</b></button><button type="button" data-acc="orange" style="--sw:#f7891f" aria-label="Naranja"><b>Naranja</b></button><button type="button" data-acc="violet" style="--sw:#8b5cf6" aria-label="Violeta"><b>Violeta</b></button><button type="button" data-acc="green" style="--sw:#22c55e" aria-label="Verde"><b>Verde</b></button></div></div>
-        <p class="foot" style="margin:0">Verde y rojo siempre son ganancia y pérdida; el color solo cambia botones, marcas y el brillo. Se guarda en este navegador.</p>
-      </div></div>
+    <div class="subt" data-g="sys"><button type="button" data-p="gen">General</button><button type="button" data-p="health">Salud</button><button type="button" data-p="dc">Discord</button><button type="button" data-p="users">Accesos</button></div>
+    <div data-pane="sys:gen" class="sysg">
     <div class="card mb"><h3>Actualizar el bot <span class="r mono" id="upd-ver"></span></h3>
       <div class="body">
         <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -1172,6 +1184,28 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
         <div class="upd-log" id="upd-log"></div>
         <p class="foot">Baja la última versión de GitHub y reinicia el bot solo (tarda ~20 s). No se puede
           reiniciar mientras corre un backtest, porque lo cortaría.</p></div></div>
+    <div class="card mb"><h3>Apariencia</h3>
+      <div class="body appear">
+        <div><span class="k">Fondo</span><div class="seg" id="ap-theme" role="group" aria-label="Fondo">
+          <button type="button" data-t="dark">Oscuro</button><button type="button" data-t="light">Claro</button></div></div>
+        <div><span class="k">Color</span><div class="accpick big" role="group" aria-label="Color de la página"><button type="button" data-acc="blue" style="--sw:#3b82f6" aria-label="Azul"><b>Azul</b></button><button type="button" data-acc="orange" style="--sw:#f7891f" aria-label="Naranja"><b>Naranja</b></button><button type="button" data-acc="violet" style="--sw:#8b5cf6" aria-label="Violeta"><b>Violeta</b></button><button type="button" data-acc="green" style="--sw:#22c55e" aria-label="Verde"><b>Verde</b></button></div></div>
+        <p class="foot" style="margin:0">Verde y rojo siempre son ganancia y pérdida; el color solo cambia botones, marcas y el brillo. Se guarda en este navegador.</p>
+      </div></div>
+    <div class="card mb" id="push-card"><h3>Notificaciones <span class="r" id="push-state"></span></h3>
+      <div class="body" id="push-body"><p class="foot" style="margin:0">Revisando…</p></div></div>
+    <div class="card mb" id="inst-card"><h3>Instalar como app <span class="r" id="inst-state"></span></h3>
+      <div class="body" id="inst-body"></div></div>
+    <div class="card mb owner-only"><h3>Respaldo <span class="r" id="bk-state"></span></h3>
+      <div class="body"><p class="foot" style="margin:0 0 10px" id="bk-text">Revisando…</p>
+        <button type="button" class="pbtn" id="bk-dl">Descargar respaldo ahora</button></div></div>
+    </div>
+    <div data-pane="sys:health">
+    <div class="card mb"><h3>Salud del bot <span class="r" id="svc-cycles"></span></h3>
+      <div class="body"><div class="comp" id="components"></div><p class="foot" id="errbox" hidden></p></div></div>
+    <div class="card"><h3>Últimas decisiones del filtro <span class="r">aprobadas y descartadas</span></h3>
+      <div class="scroll" id="decisions"></div></div>
+    </div>
+    <div data-pane="sys:dc">
     <div class="card mb"><h3>Comandos de Discord <span class="r" id="dc-state"></span></h3>
       <div class="body"><div id="dc-body" class="foot" style="margin-top:0">Revisando…</div></div></div>
     <div class="card mb owner-only"><h3>Un canal por set up <span class="r" id="ch-state"></span></h3>
@@ -1184,6 +1218,8 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
           <button type="button" class="pbtn on" id="ch-make">Actualizar canales</button>
           <button type="button" class="pbtn" id="ch-hist">Reenviar historial a cada canal</button></div>
         <p class="foot" id="ch-msg"></p></div></div>
+    </div>
+    <div data-pane="sys:users">
     <div class="card mb owner-only"><h3>Página web y usuarios <span class="r" id="us-state"></span></h3>
       <div class="body">
         <p class="foot" style="margin-top:0">Para abrir el dashboard desde internet, cada persona entra con <b>usuario y
@@ -1211,10 +1247,7 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
         <div class="plink" id="pl-box" hidden><input id="pl-url" readonly aria-label="Link de práctica">
           <button class="pbtn" id="pl-copy" type="button">Copiar</button></div>
         <p class="foot" id="pl-msg"></p></div></div>
-    <div class="card mb"><h3>Salud del bot <span class="r" id="svc-cycles"></span></h3>
-      <div class="body"><div class="comp" id="components"></div><p class="foot" id="errbox" hidden></p></div></div>
-    <div class="card"><h3>Últimas decisiones del filtro <span class="r">aprobadas y descartadas</span></h3>
-      <div class="scroll" id="decisions"></div></div>
+    </div>
   </section>
 </main>
 <div class="story" id="story" hidden tabindex="-1" role="dialog" aria-modal="true" aria-label="Resumen del mes">
@@ -1297,7 +1330,7 @@ const VIEWS = ["panel", "bots", "history", "backtest", "practice", "system"];
 
 // título y subtítulo de la barra superior para cada pestaña
 const TITLES = {
-  panel: [null, "Tu diario de trading: cómo van tus set ups y el mercado."],
+  panel: [null, "Cómo van tus set ups y el mercado."],
   bots: ["Central de bots", "Qué hace cada bot ahora y cómo le va a cada versión."],
   history: ["Historial", "El calendario y las operaciones de cada bot."],
   backtest: ["Backtest y laboratorio", "Prueba estrategias con años de datos reales."],
@@ -1321,11 +1354,26 @@ function setView(v) {
     b.dataset.view === v ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   document.querySelectorAll(".view").forEach(el => el.removeAttribute("data-active"));
   $("v-" + v).setAttribute("data-active", "");
+  scrollTo(0, 0);
   if (v === "panel") CH.chart?.timeScale().scrollToRealTime();
   renderAll();
 }
 document.querySelectorAll(".tabs [data-view]").forEach(b => b.onclick = () => setView(b.dataset.view));
 document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => setView(b.dataset.go));
+// sub-pestañas: <div class="subt" data-g="bots"> + bloques data-pane="bots:..."; recuerda la última
+const SUB = { bots: "setups", bt: "res", sys: "gen" };
+function setSub(g, p, save = true) {
+  if (!document.querySelector(`.subt[data-g="${g}"] [data-p="${p}"]`)) return;
+  SUB[g] = p;
+  document.querySelectorAll(`.subt[data-g="${g}"] button`).forEach(b => b.setAttribute("aria-pressed", b.dataset.p === p));
+  document.querySelectorAll(`[data-pane^="${g}:"]`).forEach(x => x.classList.toggle("sub-off", x.dataset.pane !== `${g}:${p}`));
+  if (save) try { localStorage.setItem("ghost.sub." + g, p); } catch {}
+}
+for (const g of Object.keys(SUB)) {
+  let p = null; try { p = localStorage.getItem("ghost.sub." + g); } catch {}
+  setSub(g, SUB[g], false); if (p) setSub(g, p, false);
+}
+document.querySelectorAll(".subt").forEach(n => n.addEventListener("click", e => { const b = e.target.closest("button[data-p]"); if (b) setSub(n.dataset.g, b.dataset.p); }));
 const isDark = () => document.documentElement.dataset.theme === "dark";
 $("theme-t").textContent = isDark() ? "Modo claro" : "Modo oscuro";
 $("theme-btn").setAttribute("aria-label", isDark() ? "Cambiar a modo claro" : "Cambiar a modo oscuro");
@@ -1494,6 +1542,7 @@ function paintHeader() {
   const [dot, label] = ST[st] || ["", st];
   $("status-dot").className = "dot " + dot; $("status-t").textContent = label;
   $("b-start").disabled = st === "ONLINE"; $("b-pause").disabled = st !== "ONLINE"; $("b-stop").disabled = st === "OFFLINE";
+  for (const b of ["b-start", "b-pause", "b-stop"]) $(b).hidden = $(b).disabled;
 
   const c = S.chart;
   const feed = S.status?.data_feed_status?.[S.symbol];
@@ -1717,30 +1766,28 @@ function renderBots() {
   }
   if (!d) { $("hub-bots").innerHTML = `<div class="card"><div class="empty">No pude leer el estado de los bots.${
     S.botsErr ? `<br><span class="mono" style="font-size:12px">${esc(S.botsErr)}</span>` : ""}</div></div>`; return; }
-  // resumen: every bot, then its parallel variants
-  const labOf = (bot, id) => (d.strategies.find(st => id ? (st.shadows || []).includes(id)
-    : st.status === "en vivo" && st.bot === bot) || {}).lab || "—";
-  const paper = (rec, open) => (rec?.n ? `<b class="${cls(rec.net_usd)}">${usd0(rec.net_usd)}</b><span class="sub">${rec.n} ${rec.n === 1 ? "trade" : "trades"}</span>`
-    : `<span class="zero">—</span>`) + (open != null ? `<span class="sub">abierto ${usd0(open)}</span>` : "");
-  const dotc = b => b.color === "violet" ? "var(--violet)" : "var(--amber)";
   $("hub-sumcard").hidden = false;
   const byBot = Object.fromEntries(d.bots.map(b => [b.name, b]));
-  $("hub-table").innerHTML = `<thead><tr><th>Set up</th><th class="hide-s">Bot</th><th class="hide-s">Ahora</th>
-      <th>Hoy</th><th>Total</th><th class="hide-s">Laboratorio (5 años)</th><th style="text-align:center">On</th></tr></thead><tbody>` + (d.setups || []).map(r => {
-    const b = byBot[r.bot] || {}, bot = r.bot.toLowerCase();
-    const sel = r.kind === "main" ? bot + (b.main?.version ? "@" + b.main.version : "") : `${bot}:${r.id}`;
-    const state = r.kind === "main" ? (STATE_ES[b.state] || b.state) : !r.on ? "Apagado" : r.open_usd != null ? "Operando" : "Prendido";
-    const [num, ...code] = r.label.split(" · ");
-    return `<tr class="go ${r.on ? "" : "off"}" data-hist="${esc(sel)}">
-      <td><span class="who"><i style="background:${dotc(b)}${r.kind === "main" ? "" : ";opacity:.55"}"></i>${esc(num)}</span><span class="sub"><b>${esc(code.join(" · "))}</b> · ${esc(state)}</span>
-        <span class="sub nowm">${esc(r.now || "")}${r.since ? ` · desde el ${esc(r.since)}` : ""}</span></td>
-      <td class="hide-s t">${esc(r.bot)}${r.kind === "main" ? "" : " · paralelo"}</td>
-      <td class="hide-s" style="max-width:300px;font-size:13px;color:var(--ink-2)">${esc(r.now || "—")}${r.since ? `<span class="sub">corre desde el ${esc(r.since)}</span>` : ""}</td>
-      <td class="t">${paper(r.today, r.open_usd)}</td><td class="t">${paper(r.total)}</td>
-      <td class="lab hide-s">${esc(labOf(r.bot, r.kind === "main" ? null : r.id))}</td>
-      <td style="text-align:center">${r.kind === "main" ? '<span class="badge good" title="principal">★</span>'
-        : `<button class="tgl" type="button" data-bot="${bot}" data-variant="${esc(r.id)}" aria-pressed="${r.on}" aria-label="${r.on ? "Apagar" : "Encender"} ${esc(r.label)}"></button>`}</td></tr>`;
-  }).join("") + "</tbody>";
+  const about = Object.fromEntries(d.bots.flatMap(b => (b.variants || []).map(v => [`${b.name}:${v.id}`, v.about])));
+  const amt = (rec, open) => (rec?.n ? `<b class="${cls(rec.net_usd)}">${usd0(rec.net_usd)}</b><small>${rec.n} ${rec.n === 1 ? "trade" : "trades"}</small>`
+    : `<span class="zero">—</span>`) + (open != null ? `<small>abierto ${usd0(open)}</small>` : "");
+  const list = d.setups || [], J2 = Object.fromEntries(jSetups().map(x => [x.label, x]));
+  const net = (r, k) => { const x = J2[r.label]; if (!x) return r[k];                 // as in the Panel: after commissions
+    const T = jOf(x).filter(t => k === "total" || t.day === fmtDate.format(new Date())); return { n: T.length, net_usd: setupSum(T) }; };
+  $("hub-on").textContent = `${list.filter(r => r.on).length} de ${list.length} prendidos`;
+  $("hub-table").innerHTML = list.map(r => {
+    const b = byBot[r.bot] || {}, bot = r.bot.toLowerCase(), main = r.kind === "main";
+    const sel = main ? bot + (b.main?.version ? "@" + b.main.version : "") : `${bot}:${r.id}`;
+    const [n, ...code] = r.label.split(" · ");
+    const live = r.open_usd != null ? (r.now || "Operando") : "";
+    return `<li class="${r.on || main ? "" : "off"}" data-hist="${esc(sel)}">
+      <span class="n">${esc(n.replace("Set up ", ""))}</span>
+      <div><b>${esc(code.join(" · "))}</b>${live ? '<span class="st">Trade abierto</span>' : ""}
+        <p>${esc(live || (main ? "El bot principal. Los demás son copias suyas con un cambio cada una." : about[`${r.bot}:${r.id}`] || ""))}</p></div>
+      <div class="am day"><small>Hoy</small>${amt(net(r, "today"), r.open_usd)}</div><div class="am"><small>Total</small>${amt(net(r, "total"))}</div>
+      <span class="sw2">${main ? '<span class="badge good" style="margin:0">base</span>'
+        : `<button class="tgl" type="button" data-bot="${bot}" data-variant="${esc(r.id)}" aria-pressed="${r.on}" aria-label="${r.on ? "Apagar" : "Encender"} ${esc(r.label)}"></button>`}</span></li>`;
+  }).join("");
   const nw = d.news || {};
   $("hub-news").hidden = false;
   $("hub-news").innerHTML = !nw.available
@@ -1749,7 +1796,6 @@ function renderBots() {
       ? `<b>Noticias fuertes de hoy (EE.UU.)</b>` + nw.events.map(e => `<span class="ev ${e.impact === "Holiday" ? "hol" : ""} ${
           Date.parse(e.time) < Date.now() - 15 * 60e3 ? "past" : ""}"><span class="hm">${e.impact === "Holiday" ? "feriado" : esc(e.hm)}</span>${esc(e.title)}</span>`).join("")
       : `<b>Noticias de hoy</b><span class="zero">ninguna noticia fuerte de EE.UU.</span>`;
-  $("hub-sum").innerHTML = (d.commit?.commit ? `<span class="pill"><span class="k">código</span><span class="v mono">${esc(d.commit.commit)}</span></span>` : "");
   $("hub-bots").innerHTML = d.bots.map(b => {
     // only the set up this bot runs now (Set up 1 / 2): old versions are other strategies
     const t = b.main?.today || b.today, a = b.main?.total || b.total, fee = b.fee_per_trade || 0;
@@ -1785,7 +1831,6 @@ function renderBots() {
       ${lastStrip(b)}
       <h4>Ahora mismo</h4>
       <ul class="feed">${b.now.map(l => `<li class="${esc(l.kind)}"><span class="ico">${ICO[l.kind] || "·"}</span><span>${esc(l.text)}</span></li>`).join("")}</ul>
-      ${parTable(b)}
       <h4>Versiones</h4>
       <div class="vers scroll"><table><thead><tr><th></th><th>Versión</th><th class="hide-s">Cuándo</th>
         <th style="text-align:right">Trades</th><th class="hide-s" style="text-align:right">Acierto</th><th style="text-align:right">Neto</th>
@@ -1795,7 +1840,8 @@ function renderBots() {
   }).join("");
   const SK = { "en vivo": "live", "en estudio": "study", "en paralelo": "par", "por probar": "todo", "apagada": "offs" };
   const ORDER = ["en vivo", "en paralelo", "apagada", "en estudio", "por probar", "descartada"];
-  const strats = d.strategies.slice().sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status));
+  const F = { on: ["en vivo", "en paralelo"], todo: ["en estudio", "por probar"], off: ["apagada", "descartada"] }[S.stratF || "on"];
+  const strats = d.strategies.filter(x => F.includes(x.status)).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status));
   $("hub-strats").innerHTML = strats.map(st => {
     const bt = st.bot === "GHOST" ? "gold" : st.bot === "ORBIT" ? "violet" : "labt";
     const lr = st.lab_run, best = lr?.best;
@@ -1812,6 +1858,9 @@ function renderBots() {
   }).join("");
 }
 
+$("hub-sf").addEventListener("click", e => { const b = e.target.closest("button[data-f]"); if (!b) return; S.stratF = b.dataset.f;
+  document.querySelectorAll("#hub-sf button").forEach(x => x.setAttribute("aria-pressed", x === b)); renderBots(); });
+
 function lastStrip(b) {
   if (!S.tlog || !b.main) return "";
   const sel = `${b.name.toLowerCase()}@${b.main.version}`;
@@ -1822,30 +1871,6 @@ function lastStrip(b) {
       : `<span class="zero" style="font-size:12px">Todavía sin trades cerrados en esta versión.</span>`}</div>`;
 }
 
-function parTable(b) {
-  // the ones that run first; the retired ones at the end, without a switch
-  const vs = (b.variants || []).slice().sort((x, y) => (!!x.retired - !!y.retired) || (x.setup || 99) - (y.setup || 99));
-  if (!vs.length) return "";
-  const R = 'style="text-align:right"';
-  const bot = b.name === "GHOST" ? "ghost" : "orbit";
-  const row = (name, about, now, t, a, open, main, v) => `<tr class="go ${main ? "main" : v && !v.enabled ? "off" : ""}"
-      data-hist="${main ? bot + (b.main ? "@" + b.main.version : "") : bot + ":" + esc(v.id)}">
-      <td class="pn"><span class="tglcell">${v && v.retired ? '<span class="badge">retirado</span>' : v ? `<button class="tgl" type="button" data-bot="${bot}" data-variant="${esc(v.id)}"
-          aria-pressed="${v.enabled}" aria-label="${v.enabled ? "Apagar" : "Encender"} ${esc(name)}" title="${esc(about)}"></button>` : ""}
-        <span>${esc(name)}${main ? ' <span class="badge good">principal</span>' : ""}<span class="pa">${esc(now)}${v && v.since ? ` · desde el ${esc(v.since)}` : ""}</span></span></span></td>
-      <td class="num ${cls(t.n ? t.net_usd : null)}" ${R}>${t.n ? usd0(t.net_usd) : "—"}${open != null ? `<span class="pa">abierto ${usd0(open)}</span>` : ""}</td>
-      <td class="num ${cls(a.n ? a.net_usd : null)}" ${R} style="text-align:right;font-weight:600">${a.n ? usd0(a.net_usd) : "—"}</td>
-      <td class="num hide-s" ${R}>${a.n || "—"}</td>
-      <td class="num hide-s" ${R}>${a.n ? Math.round(a.win_rate * 100) + "%" : "—"}</td></tr>`;
-  const mainNow = (b.now.find(l => l.kind === "trade") || {}).text || "Sin trade abierto.";
-  return `<h4>Set ups · en papel, avisan en Discord · prende los que quieras</h4>
-    <div class="vers scroll"><table class="par-t"><thead><tr><th>Set up</th><th style="text-align:right">Hoy</th>
-      <th style="text-align:right">Total</th><th class="hide-s" style="text-align:right">Trades</th><th class="hide-s" style="text-align:right">Acierto</th></tr></thead>
-      <tbody>${row(b.setup_label || (b.main ? `${b.main.version} · ${b.main.title}` : b.strategy), "", mainNow,
-        b.main?.today || b.today, b.main?.total || b.total, b.open_usd, true)}
-      ${vs.map(v => row(v.name, v.about, v.now, v.today, v.total, v.open_usd, false, v)).join("")}</tbody></table></div>`;
-}
-
 // any row / chip with data-hist opens that bot, version or variant in the calendar
 document.getElementById("v-bots").addEventListener("click", e => {
   if (e.target.closest(".tgl")) return;
@@ -1853,7 +1878,7 @@ document.getElementById("v-bots").addEventListener("click", e => {
   if (el) openHistory(el.dataset.hist);
 });
 // the version switches (Bots tab): one click turns a variant on/off
-$("hub-bots").addEventListener("click", async e => {
+$("v-bots").addEventListener("click", async e => {
   const b = e.target.closest(".tgl[data-variant]");
   if (!b) return;
   const on = b.getAttribute("aria-pressed") !== "true";
@@ -1904,14 +1929,13 @@ function renderHistory() {
   $("h-bot").innerHTML = ["GHOST", "ORBIT"].map(b => `<button type="button" data-b="${b}" aria-pressed="${H.bot === b}">${b}</button>`).join("");
   const srcs = hSources();
   if (!srcs.some(x => x.sel === H.sel)) H.sel = srcs[0]?.sel || "ghost";
-  let lastGroup = null;
-  $("h-src").innerHTML = srcs.map(x => {
-    const n = hTrades(x.sel).length;
-    const head = x.group !== lastGroup ? `<span class="sep">${x.group === "real" ? "Lo que operó de verdad" : "Set ups en paralelo"}</span>` : "";
-    lastGroup = x.group;
-    return head + `<button type="button" class="${x.group === "par" ? "par" : ""}" data-sel="${esc(x.sel)}" aria-pressed="${x.sel === H.sel}"
-      title="${esc(x.about)}">${esc(x.label)}<span class="n">${n}${x.off ? " · off" : ""}</span></button>`;
-  }).join("");
+  const opt = x => `<option value="${esc(x.sel)}">${esc(x.label)} · ${hTrades(x.sel).length} trades${x.off ? " (apagado)" : ""}</option>`;
+  const grp = (t, a) => a.length ? `<optgroup label="${t}">${a.map(opt).join("")}</optgroup>` : "";
+  const setupNo = x => Number((x.label.match(/Set up (\d+)/) || [])[1] || 999);
+  const pars = srcs.filter(x => x.group === "par").sort((a, b) => !!a.off - !!b.off || setupNo(a) - setupNo(b));
+  const hh = grp("Set ups prendidos", pars.filter(x => !x.off)) + grp("Bot principal, por versión", srcs.filter(x => x.group === "real")) + grp("Apagados", pars.filter(x => x.off));
+  if (hh !== H.opts) { $("h-src").innerHTML = hh; H.opts = hh; }
+  $("h-src").value = H.sel;
   const cur = srcs.find(x => x.sel === H.sel);
   const so = L.sources.find(x => x.id === H.sel.split("@")[0]) || {};
   $("h-about").textContent = (cur?.about || "") + (so.position ? ` Dólares con ${so.position}` : "") +
@@ -2007,8 +2031,8 @@ function tradeTable(ts, withDay) {
 }
 $("h-bot").addEventListener("click", e => { const b = e.target.closest("button[data-b]"); if (!b) return;
   H.bot = b.dataset.b; H.sel = H.bot.toLowerCase(); H.month = null; H.day = null; renderHistory(); });
-$("h-src").addEventListener("click", e => { const b = e.target.closest("button[data-sel]"); if (!b) return;
-  H.sel = b.dataset.sel; H.month = null; H.day = null; renderHistory(); });
+$("h-src").addEventListener("change", e => {
+  H.sel = e.target.value; H.month = null; H.day = null; renderHistory(); });
 $("h-money").addEventListener("click", e => { const b = e.target.closest("button[data-m]"); if (!b) return;
   H.money = b.dataset.m; renderHistory(); });
 $("cal").addEventListener("click", e => { const b = e.target.closest(".d.has"); if (!b) return;
@@ -2309,23 +2333,49 @@ $("bt-form").addEventListener("submit", async e => {
   renderBacktest();
 });
 $("bt-cancel").onclick = async () => { try { BT.status = await api("/api/backtest/cancel", { method: "POST" }); } catch {} renderBacktest(); };
-$("bt-runs").onchange = () => btSelect($("bt-runs").value);
+$("bt-compare").addEventListener("click", e => {
+  const h = e.target.closest("button[data-k]"); if (h) { BT.sort = h.dataset.k; renderCompare(); return; }
+  const r = e.target.closest("tr[data-run]"); if (r) btSelect(r.dataset.run).then(() => $("bt-title").scrollIntoView({ behavior: "smooth", block: "center" }));
+});
+// every saved run, grouped by its dates: only the ones of the same period compare fairly
+const CMP = { net: ["Resultado", t => t.pts], avg: ["Por trade", t => t.pts / t.n], pf: ["Factor", t => t.pf ?? 99], wr: ["Acierto", t => t.wr],
+  dd: ["Peor caída", t => -t.dd_pts], n: ["Trades", t => t.n] };
+function renderCompare() {
+  const runs = BT.runs.filter(r => r.total?.n), key = BT.sort || "net", f = CMP[key][1];
+  $("bt-cnt").textContent = runs.length ? `${runs.length} guardadas` : "";
+  if (!runs.length) { $("bt-compare").innerHTML = `<div class="empty">Todavía no hay pruebas guardadas. Corre una en "Nueva prueba".</div>`; return; }
+  const G = {};
+  for (const r of runs) (G[`${r.meta.start}|${r.meta.end}`] ||= []).push(r);
+  const groups = Object.entries(G).sort((a, b) => b[1].length - a[1].length || b[0].localeCompare(a[0]));
+  const col = (k, c = "") => `<th class="${c}"><button type="button" data-k="${k}" aria-pressed="${k === key}">${CMP[k][0]}${k === key ? " ↓" : ""}</button></th>`;
+  const html = `<table class="cmp"><thead><tr><th>Set up</th>${col("net")}${col("avg", "hide-s")}${col("pf")}${col("wr", "hide-s")}${col("dd")}${col("n", "hide-s")}</tr></thead><tbody>` +
+    groups.map(([g, rs]) => {
+      const [a, z] = g.split("|"), top = Math.max(...rs.map(r => Math.abs(r.total.pts * (r.meta.point_value || 1)))) || 1;
+      return `<tr class="grp"><td colspan="7"><b>${esc(a)} → ${esc(z)}</b>${rs.length > 1 ? ` · ${rs.length} pruebas con las mismas fechas` : ""}</td></tr>` +
+        rs.slice().sort((x, y) => f(y.total) - f(x.total)).map(r => {
+          const t = r.total, pv = r.meta.point_value || 1, usd = t.pts * pv, [n, ...c] = String(r.meta.strategy || "").split(" · ");
+          return `<tr class="go ${r.id === BT.sel ? "on" : ""}" data-run="${esc(r.id)}" tabindex="0"><td class="nm">${esc(c.length ? c.join(" · ") : n)}${c.length ? `<small>${esc(n)}</small>` : ""}</td>
+            <td class="net ${cls(usd)}">${dol(t.pts, pv)}<i class="bar" style="width:${(Math.abs(usd) / top * 100).toFixed(0)}%;max-width:84px;background:currentColor;opacity:.45"></i></td>
+            <td class="num hide-s ${cls(t.pts)}">${dol(t.pts / t.n, pv)}</td><td class="num">${t.pf == null ? "∞" : num(t.pf, 2)}</td><td class="num hide-s">${Math.round(t.wr * 100)}%</td>
+            <td class="num">${t.dd_pts != null ? dol(-t.dd_pts, pv) : "—"}</td><td class="num hide-s">${t.n.toLocaleString("en-US")}</td></tr>`; }).join("");
+    }).join("") + `</tbody></table>`;
+  if (html !== BT.cmpHtml) { $("bt-compare").innerHTML = html; BT.cmpHtml = html; }
+}
 
 function btRow(label, s, pv, extra = "") {
   const R = `style="text-align:right"`;
-  if (!s) return `<tr${extra}><td>${esc(label)}</td><td colspan="7" class="zero">—</td></tr>`;
+  if (!s) return `<tr${extra}><td>${esc(label)}</td><td colspan="6" class="zero">—</td></tr>`;
   const pf = s.pf == null ? "∞" : num(s.pf, 2);
   const avg = s.avg_pts ?? (s.pts != null && s.n ? s.pts / s.n : null);
   return `<tr${extra}><td style="color:var(--ink-1)">${esc(label)}</td><td class="num" ${R}>${s.n}</td>
     <td class="num" ${R}>${(s.wr * 100).toFixed(0)}%</td><td class="num ${cls(avg)}" ${R}>${dol(avg, pv || 1)}</td>
-    <td class="num" ${R}>${pf}</td><td class="num ${cls(s.pts)}" style="text-align:right;font-weight:800">${dol(s.pts, pv || 1)}</td>
-    <td class="num ${cls(s.pts)}" ${R}>${sgn(s.pts, 0)}</td>
-    <td class="num neg" ${R}>${s.dd_pts != null ? dol(-s.dd_pts, pv || 1) : "—"}</td></tr>`;
+    <td class="num" ${R}>${pf}</td><td class="num ${cls(s.pts)}" style="text-align:right;font-weight:600">${dol(s.pts, pv || 1)}</td>
+    <td class="num" ${R}>${s.dd_pts != null ? dol(-s.dd_pts, pv || 1) : "—"}</td></tr>`;
 }
 function btTable(rows) {
   const R = `style="text-align:right"`;
   return `<table><thead><tr><th></th><th ${R}>Trades</th><th ${R}>Acierto</th><th ${R}>Prom./trade</th>
-    <th ${R}>PF</th><th ${R}>Neto $</th><th ${R}>Neto pts</th><th ${R}>Peor caída</th></tr></thead><tbody>${rows}</tbody></table>`;
+    <th ${R}>Factor</th><th ${R}>Resultado</th><th ${R}>Peor caída</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 let EQ_ID = 0;
@@ -2378,21 +2428,22 @@ function renderBacktest() {
   } else if (st.state === "failed") {
     $("bt-note").textContent = "⚠ Falló: " + (st.log_tail || []).slice(-2).join(" ");
   }
-  $("bt-runs").innerHTML = BT.runs.map(r => `<option value="${esc(r.id)}" ${r.id === BT.sel ? "selected" : ""}>
-    ${esc(r.meta?.start)} → ${esc(r.meta?.end)} · ${esc(r.meta?.strategy)} · ${dol(r.total?.pts, r.meta?.point_value || 1)}</option>`).join("");
+  $("bt-run").hidden = !running;
+  $("bt-run").textContent = running ? ((st.progress?.pct || 0) * 100).toFixed(0) + "%" + (st.queue_total ? ` · ${(st.queue_done || 0) + 1}/${st.queue_total}` : "") : "";
+  renderCompare();
 
   const d = BT.data;
   ["bt-tiles", "bt-equity", "bt-targets", "bt-hours", "bt-trades"].forEach(id => {
-    const block = $(id).closest("#v-backtest > *"); if (block) block.hidden = !d; });
+    const block = $(id).closest('[data-pane="bt:res"] > *'); if (block) block.hidden = !d; });
   if (!d) {
-    $("bt-head").innerHTML = `<div class="empty"><span class="ic">◇</span>Todavía no hay backtests. Elige fechas y dale a CORRER.</div>`;
+    $("bt-head").innerHTML = `<div class="empty"><span class="ic">◇</span>Elige una prueba de la lista.</div>`;
     ["bt-tiles", "bt-equity", "bt-policies", "bt-targets", "bt-hours", "bt-mix", "bt-trades"].forEach(i => $(i).innerHTML = "");
     return;
   }
   const m = d.meta || {}, t = d.total, pv = m.point_value;
+  $("bt-title").textContent = m.strategy || "Detalle";
   $("bt-head").innerHTML = `<span class="pill"><span class="k">${esc(m.symbol)}</span><span class="v">${esc(m.start)} → ${esc(m.end)}</span></span>
     &nbsp;<span class="pill"><span class="k">sesiones</span><span class="v">${m.sessions}</span></span>
-    &nbsp;<span class="pill"><span class="k">estrategia</span><span class="v">${esc(m.strategy)}</span></span>
     &nbsp;<span class="pill"><span class="k">datos</span><span class="v">${esc(m.data)}</span></span>
     &nbsp;<span class="pill"><span class="k">costo</span><span class="v">${num(m.cost_points, 2)} pts/trade</span></span>`
     + (t && t.n < 30 ? `<p class="foot">⚠ Menos de 30 operaciones: no alcanza para sacar conclusiones.</p>` : "");
@@ -2428,7 +2479,7 @@ function renderBacktest() {
       <td class="num" ${R}>${num(x.entry)}</td><td class="num" ${R}>${num(x.exit_price)}</td>
       <td>${esc(EXIT_ES[x.exit] || x.exit)}</td>
       <td class="num ${cls(x.pnl_pts)}" ${R}>${sgn(x.pnl_pts)}</td>
-      <td class="num ${cls(x.pnl_pts)}" style="text-align:right;font-weight:800">${dol(x.pnl_pts, pv || 1)}</td></tr>`).join("") + "</tbody></table>"
+      <td class="num ${cls(x.pnl_pts)}" style="text-align:right;font-weight:600">${dol(x.pnl_pts, pv || 1)}</td></tr>`).join("") + "</tbody></table>"
     : `<div class="empty"><span class="ic">◇</span>Sin operaciones en este periodo.</div>`;
 }
 
@@ -3244,7 +3295,8 @@ $("us-table").addEventListener("click", async e => {
    Lee /api/bots/trades (S.tlog). "Principales" = Set up 1 (GHOST) + Set up 2
    (ORBIT) con la versión que usan ahora; también se puede ver cada set up solo.
    Todo en dólares con comisiones (net_usd). */
-const J = { sel: "1", month: null, day: null };
+const J = { sel: null, month: null, day: null };
+try { J.sel = localStorage.getItem("ghost.setup"); } catch {}
 const MONTHS_UP = m => MONTHS[m][0].toUpperCase() + MONTHS[m].slice(1);
 const money2 = v => `${v < 0 ? "−" : "+"}$${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 function jSetups() {                       // [{n, label, id, current, kind}] in number order
@@ -3261,25 +3313,73 @@ function jTrades(sel = J.sel) {           // ONE set up: strategies are never mi
   const su = jSetups().find(s => String(s.n) === String(sel));
   return su ? jOf(su).sort((a, b) => String(a.closed_at).localeCompare(String(b.closed_at))) : [];
 }
+const setupSum = a => a.reduce((s, t) => s + (t.net_usd || 0), 0);
+const J_FEW = 6;
 function paintSetupGrid() {
   const today = fmtDate.format(new Date());
-  const sum = a => a.reduce((s, t) => s + (t.net_usd || 0), 0);
-  const nT = x => `${x} ${x === 1 ? "trade" : "trades"}`;
-  $("j-setups").innerHTML = jSetups().map(s => {
-    const T = jOf(s), D = T.filter(t => t.day === today);
-    const [num, ...code] = s.label.split(" · ");
-    return `<button type="button" class="sucard ${String(s.n) === String(J.sel) ? "on" : ""} ${s.on ? "" : "off"}" data-js="${s.n}">
-      <span class="sh"><b>${esc(num)}</b><span>${esc(code.join(" · "))}</span>${s.on ? "" : "<i>apagado</i>"}</span>
-      <span class="stot"><b class="${T.length ? cls(sum(T)) : "zero"}">${T.length ? usd0(sum(T)) : "$0"}</b><small>${T.length ? nT(T.length) : "sin trades"}</small></span>
-      <span class="sday">Hoy ${D.length ? `<b class="${cls(sum(D))}">${usd0(sum(D))}</b>` : "sin trades"}</span>${fundedLine(s.fo)}</button>`;
+  let R = jSetups().map(s => { const T = jOf(s).sort((a, b) => String(a.closed_at).localeCompare(String(b.closed_at))), D = T.filter(t => t.day === today);
+    let c = 0; return { s, T, D, tot: setupSum(T), day: setupSum(D), cum: [0, ...T.map(t => c += t.net_usd || 0)] }; });
+  const by = $("j-sort").value;
+  R.sort((a, b) => by === "n" ? a.s.n - b.s.n : by === "day" ? (!!b.D.length - !!a.D.length) || b.day - a.day || a.s.n - b.s.n
+    : (!!b.T.length - !!a.T.length) || b.tot - a.tot || a.s.n - b.s.n);
+  const html = R.map(({ s, T, D, tot, day, cum }) => {
+    const code = s.label.split(" · ").slice(1).join(" · "), g = T.length > 1 ? curve(cum, 62, 26, 2) : null;
+    const w = T.filter(t => (t.net_usd || 0) > 0).length;
+    return `<button type="button" class="rw ${String(s.n) === String(J.sel) ? "on" : ""}" data-js="${s.n}" aria-pressed="${String(s.n) === String(J.sel)}">
+      <span class="n ${s.on ? "" : "off"}">${s.n}</span>
+      <span class="nm"><b>${esc(code)}</b><small>${T.length ? `${T.length} ${T.length === 1 ? "trade" : "trades"} · ${Math.round(w / T.length * 100)}%` : "sin trades todavía"}${s.on ? "" : " · apagado"}</small></span>
+      <svg viewBox="0 0 62 26" aria-hidden="true">${g ? `<path d="${g.line}" fill="none" stroke="var(${tot >= 0 ? "--good" : "--critical"})" stroke-width="1.5" stroke-linejoin="round"/>` : ""}</svg>
+      <span class="am"><b class="${T.length ? cls(tot) : "zero"}">${T.length ? usd0(tot) : "—"}</b><small>${D.length ? `hoy <span class="${cls(day)}">${usd0(day)}</span>` : "&nbsp;"}</small></span></button>`;
   }).join("");
+  if (html !== J.rows) { const y = $("j-setups").scrollTop; $("j-setups").innerHTML = html; $("j-setups").scrollTop = y; J.rows = html; }
+  $("j-more").hidden = R.length <= J_FEW;
+  $("j-more").textContent = $("j-setups").classList.contains("few") ? `Ver los ${R.length} set ups` : "Ver menos";
+}
+$("j-more").onclick = () => { $("j-setups").classList.toggle("few"); paintSetupGrid(); };
+$("j-sort").onchange = () => { try { localStorage.setItem("ghost.sort", $("j-sort").value); } catch {} paintSetupGrid(); };
+try { const v = localStorage.getItem("ghost.sort"); if (["total", "day", "n"].includes(v)) $("j-sort").value = v; } catch {}
+
+// the chosen set up: its whole record, from its own trades
+const HW = 1000, HH = 240;
+function paintHero(su, T) {
+  if (!su) { $("j-hero").innerHTML = `<div class="empty">Todavía no hay set ups prendidos.</div>`; J.hero = null; return; }
+  const today = fmtDate.format(new Date()), D = T.filter(t => t.day === today), M = T.filter(t => t.day.startsWith(today.slice(0, 7))), st = jStats(T);
+  let c = 0, pk = 0, dd = 0; const cum = [0];
+  for (const t of T) { c += t.net_usd || 0; cum.push(c); pk = Math.max(pk, c); dd = Math.max(dd, pk - c); }
+  const g = T.length > 1 ? curve(cum, HW, HH, 6) : null, col = c >= 0 ? "var(--good)" : "var(--critical)";
+  const [n, ...code] = su.label.split(" · ");
+  const money = a => a.length ? `<span class="${cls(setupSum(a))}">${usd0(setupSum(a))}</span>` : `<span class="zero">—</span>`;
+  const html = `<div class="hh"><b>${esc(code.join(" · "))}</b><span>${esc(n)}${su.on ? "" : " · apagado"}</span><span class="r">${fundedLine(su.fo)}</span></div>
+    <div class="tot ${T.length ? cls(c) : "zero"}">${T.length ? usd0(c) : "$0"}</div>
+    <div class="cap">${T.length ? `${T.length} ${T.length === 1 ? "trade" : "trades"} en papel desde el ${esc(fmtDay.format(new Date(T[0].closed_at)))}, con comisiones` : "Todavía no cierra su primer trade."}</div>
+    <div class="cv" id="j-cv">${g ? `<svg viewBox="0 0 ${HW} ${HH}" preserveAspectRatio="none" role="img" aria-label="Ganancia acumulada de ${esc(su.label)}">
+        <path d="${g.area}" fill="${col}" opacity=".09"/><line x1="0" x2="${HW}" y1="${g.zeroY}" y2="${g.zeroY}" stroke="var(--rule-strong)" vector-effect="non-scaling-stroke"/>
+        <path d="${g.line}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
+        <span class="cx" hidden><i style="background:${col}"></i></span><span class="tip" hidden></span>`
+      : `<span class="none">${T.length ? "La curva aparece a partir del segundo trade." : "Cuando opere, aquí verás su curva."}</span>`}</div>
+    <div class="axis"><span>${g ? esc(fmtDay.format(new Date(T[0].closed_at))) : ""}</span><span>${g ? esc(fmtDay.format(new Date(T.at(-1).closed_at))) : ""}</span></div>
+    <dl class="facts"><div><dt>Hoy</dt><dd>${money(D)}</dd></div><div><dt>Este mes</dt><dd>${money(M)}</dd></div>
+      <div><dt>Ganados</dt><dd>${T.length ? Math.round(st.wins / T.length * 100) + "%" : "—"}</dd></div>
+      <div><dt title="dólares ganados entre dólares perdidos">Factor</dt><dd>${st.pf == null ? "—" : isFinite(st.pf) ? num(st.pf, 2) : "∞"}</dd></div>
+      <div><dt>Peor caída</dt><dd>${dd ? "−$" + dd.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "—"}</dd></div></dl>`;
+  if (html === J.hero) return;                // the 5 s refresh must not close the tooltip
+  J.hero = html; $("j-hero").innerHTML = html;
+  const cv = $("j-cv"), cx = cv.querySelector(".cx"), tip = cv.querySelector(".tip");
+  if (!g) return;
+  const lo = Math.min(0, ...cum), r = (Math.max(0, ...cum) - lo) || 1;
+  const at = e => { const b = cv.getBoundingClientRect(), i = Math.max(1, Math.min(T.length, Math.round((e.clientX - b.left) / b.width * T.length))), t = T[i - 1];
+    cx.hidden = tip.hidden = false; const x = i / T.length * b.width;
+    cx.style.left = x + "px"; cx.firstChild.style.top = (6 + (lo + r - cum[i]) / r * (HH - 12)) / HH * b.height - 6 + "px";
+    tip.innerHTML = `<b class="${cls(cum[i])}">${usd0(cum[i])}</b>${esc(dhm(t.closed_at))} · trade <span class="${cls(t.net_usd)}">${usd0(t.net_usd)}</span>`;
+    tip.style.left = Math.max(0, Math.min(b.width - tip.offsetWidth, x + (x > b.width / 2 ? -tip.offsetWidth - 12 : 12))) + "px"; };
+  cv.onpointermove = cv.onpointerdown = at; cv.onpointerleave = () => { cx.hidden = tip.hidden = true; };
 }
 // would it work for a funded account? one word, from ITS OWN trades (the server decides)
 function fundedLine(fo) {
   if (!fo || !fo.n) return "";
   const [k, t] = !fo.fits ? ["bad", `No sirve para ${fo.account}`]
     : fo.few ? ["wait", `${fo.account}: faltan trades para saber`] : ["ok", `Sirve para ${fo.account}`];
-  return `<span class="sfo ${k}">${esc(t)}</span>`;
+  return `<span class="fo ${k}">${esc(t)}</span>`;
 }
 // the record of every set up as a PDF (each set up on its own pages).
 // On an iPhone/iPad opened from the home screen a "download" link does nothing,
@@ -3297,7 +3397,7 @@ async function openPdf(file) {
   setTimeout(() => URL.revokeObjectURL(url), 120000);
 }
 $("j-pdf").addEventListener("click", async e => {
-  const b = e.currentTarget, was = "Descargar récord (PDF)";
+  const b = e.currentTarget, was = "PDF";
   if (pdfReady) { const f = pdfReady; pdfReady = null; b.textContent = was; await openPdf(f); return; }
   b.disabled = true; b.textContent = "Preparando PDF…";
   try {
@@ -3338,37 +3438,24 @@ function curve(vals, w, h, pad = 3) {      // [cum $] -> {line, area, zeroY} in 
   const zeroY = pad + hi / r * (h - 2 * pad);
   return { line, area: `${line} L${w} ${zeroY.toFixed(1)} L0 ${zeroY.toFixed(1)} Z`, zeroY };
 }
-// the month the "your month is ready" banner offers: last month during the first
-// days of a new one (if it had trades), else this month so far
-function reviewMonth(T) {
-  const today = fmtDate.format(new Date()), cur = today.slice(0, 7);
-  const d = new Date(Date.UTC(+cur.slice(0, 4), +cur.slice(5, 7) - 2, 1)).toISOString().slice(0, 7);
-  return Number(today.slice(8)) <= 10 && T.some(t => t.day.startsWith(d)) ? d : cur;
-}
 function renderJournal() {
   const L = S.tlog;
-  if (!L) { $("j-setups").innerHTML = `<div class="card"><div class="empty">${S.tlogErr ? "No pude leer los trades." : "Cargando tus set ups…"}</div></div>`; return; }
+  if (!L) { $("j-hero").innerHTML = `<div class="empty">${S.tlogErr ? "No pude leer los trades." : "Cargando tus set ups…"}</div>`; return; }
   const today = fmtDate.format(new Date());
   if (!J.month) J.month = today.slice(0, 7);
   const sus = jSetups();
+  if (!J.sel || !sus.some(s => String(s.n) === String(J.sel))) {      // first time: the one with the best record so far
+    const best = sus.map(s => [s, setupSum(jOf(s))]).sort((a, b) => b[1] - a[1])[0]; J.sel = best ? String(best[0].n) : "1"; }
   paintSetupGrid();
   const all = jTrades();
   const [Y, M] = J.month.split("-").map(Number);
-  const who = (sus.find(s => String(s.n) === String(J.sel)) || {}).label || "";
-
-  // the banner: the month in review
-  const rm = reviewMonth(all), rT = all.filter(t => t.day.startsWith(rm)), rS = jStats(rT);
-  const [rY, rM] = rm.split("-").map(Number);
-  $("j-review").hidden = !rT.length;
-  $("j-review").dataset.month = rm;
-  $("j-review").innerHTML = `<span class="rt"><span class="rk">${rm < today.slice(0, 7) ? `Tu resumen de ${MONTHS[rM - 1]} está listo` : `Tu ${MONTHS[rM - 1]} hasta hoy`}</span>
-    <span class="rv">${MONTHS_UP(rM - 1)} ${rY} · <span class="num ${cls(rS.v)}">${money2(rS.v)}</span> · ${rS.n} ${rS.n === 1 ? "trade" : "trades"} · ${esc(who)}</span></span>
-    <span class="go2"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l11-7z"/></svg>Ver mi mes</span>`;
+  paintHero(sus.find(s => String(s.n) === String(J.sel)), all);
 
   // the calendar of the month (weekends only when there were trades on one)
   const nT = x => `${x} ${x === 1 ? "trade" : "trades"}`;
   const mT = all.filter(t => t.day.startsWith(J.month)), mS = jStats(mT);
   $("j-title").textContent = `${MONTHS[M - 1]} ${Y}`;
+  $("j-who").textContent = (sus.find(s => String(s.n) === String(J.sel)) || {}).label || "";
   $("j-sum").innerHTML = mT.length ? `<span class="${cls(mS.v)}">${usd0(mS.v)}</span> · ${nT(mT.length)}` : "sin trades";
   $("j-play").hidden = !mT.length;
   const days = new Date(Date.UTC(Y, M, 0)).getUTCDate();
@@ -3405,13 +3492,13 @@ function renderJournal() {
       <span class="lbl">${esc(t.su)} · ${esc(WHY_ES[t.why] || t.why || "—")}</span><span class="u ${cls(t.net_usd)}">${usd0(t.net_usd)}</span></div>`).join("") : "";
 }
 $("j-setups").addEventListener("click", e => { const b = e.target.closest("button[data-js]"); if (!b) return;
-  J.sel = b.dataset.js; J.day = null; renderJournal(); $("j-review").scrollIntoView({ behavior: "smooth", block: "start" }); });
+  J.sel = b.dataset.js; J.day = null; J.month = null; try { localStorage.setItem("ghost.setup", J.sel); } catch {}
+  renderJournal(); if (innerWidth <= 1040) $("j-hero").scrollIntoView({ behavior: "smooth", block: "start" }); });
 $("j-cal").addEventListener("click", e => { const b = e.target.closest(".d.has"); if (!b) return; J.day = J.day === b.dataset.day ? null : b.dataset.day; renderJournal(); });
 const jShift = k => { const [y, m] = J.month.split("-").map(Number); J.month = new Date(Date.UTC(y, m - 1 + k, 1)).toISOString().slice(0, 7); J.day = null; renderJournal(); };
 $("j-prev").onclick = () => jShift(-1);
 $("j-next").onclick = () => jShift(1);
 $("j-play").onclick = () => openStory(J.month);
-$("j-review").onclick = () => openStory($("j-review").dataset.month);
 
 /* ═══════════════════ resumen del mes: historias que se pasan tocando ═══════════════════ */
 const ST = { i: 0, slides: [], month: null };

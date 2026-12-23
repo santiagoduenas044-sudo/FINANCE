@@ -15,7 +15,7 @@ NY = "America/New_York"
 
 def test_only_fvg_15_and_1h_run_after_the_audit(tmp_path):
     on = {sp.setup for b in ("ghost", "orbit") for sp in load_specs(b) if is_on(b, sp, tmp_path)}
-    assert on == {5, 9, 10, 14, 15, 16, 19, 20, 21, 22, 23}     # 26-oct audit (+ 1) + 2.0 (19-dic)
+    assert on == {5, 9, 10, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 26, 27}  # 26-oct audit (+ 1) + 2.0 + horas
     assert main_retired("orbit") and not main_retired("ghost")
 
 
@@ -121,3 +121,22 @@ def test_plan_goes_to_the_general_channel():
     from signal_engine.output.discord_channels import setup_of
     ev = OutputEvent.from_note("🧭 Plan del día", "x", 1, "briefing:2026-10-09")
     assert worth_sending(ev) and setup_of(ev, 1) is None
+
+
+def test_several_entry_windows():
+    w = [["10:00", "11:00"], ["13:00", "15:00"]]
+    assert not outside_entry_hours("10:15", w) and not outside_entry_hours("14:45", w)
+    assert outside_entry_hours("09:45", w) and outside_entry_hours("11:30", w)
+    assert outside_entry_hours("15:00", w) and outside_entry_hours("12:59", w)
+    assert not outside_entry_hours("04:00", ["03:00", "09:30"])      # one window, as before
+    assert outside_entry_hours("10:00", ["03:00", "09:30"])
+
+
+def test_hours_set_ups_load_with_their_windows():
+    from signal_engine.config.schema import EngineConfig
+    specs = {sp.setup: sp for sp in load_specs("ghost")}
+    w = [["10:00", "11:00"], ["12:00", "15:00"]]
+    for n, hours, be, trend in ((24, w, None, None), (25, w, 0.5, None),
+                                (26, None, 0.5, "vwap"), (27, w, 0.5, "vwap")):
+        g = EngineConfig.load(strategy=specs[n].strategy, overrides=specs[n].overrides).ghost
+        assert (g.entry_hours, g.be_trigger_r, g.trend_filter) == (hours, be, trend), n
