@@ -187,6 +187,19 @@ class Result:
     name: str
     days: list = field(default_factory=list)        # (day, value, contributed)
     trades: list = field(default_factory=list)
+    fee: float = 0.0                                # share of each deposit the card keeps
+
+
+def yearly_return(flows: pd.Series, final: float) -> float:
+    """What the deposits earned per year, counting WHEN each one came in (the
+    rate that turns every deposit into the final value)."""
+    paid = flows[flows > 0]
+    years = np.array([(flows.index[-1] - d).days / 365.25 for d in paid.index])
+    lo, hi = -0.99, 5.0
+    for _ in range(80):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if float((paid.to_numpy() * (1 + mid) ** years).sum()) < final else (lo, mid)
+    return (lo + hi) / 2
 
 
 def simulate(data: dict, start: str, end: str | None, aporte: float, base_pct: float,
@@ -196,7 +209,7 @@ def simulate(data: dict, start: str, end: str | None, aporte: float, base_pct: f
     base = data[base_etf]
     days = base.loc[start:end].index
     sig = {t: signals(df) for t, df in data.items()}
-    res = Result(name or "COSECHA")
+    res = Result(name or "COSECHA", fee=fee)
     shares_base = 0.0
     cash, cash_months = 0.0, []                     # opp. cash and when each part came in
     contributed = 0.0
@@ -302,18 +315,16 @@ def stats(r: Result) -> dict:
     # drawdown of the money's growth, not of the deposits: unit-price method
     flows = df["contributed"].diff().fillna(df["contributed"])
     units, price, prices = 0.0, 1.0, []
-    for v, f in zip(df["value"], flows):
+    for v, f in zip(df["value"], flows * (1 - r.fee)):
         if units > 0:
             price = (v - f) / units
         units += f / price
         prices.append(price)
     p = pd.Series(prices, index=df.index)
     dd = (p / p.cummax() - 1).min()
-    years = max((df.index[-1] - df.index[0]).days / 365.25, 1e-9)
-    cagr = (p.iloc[-1] / p.iloc[0]) ** (1 / years) - 1
     last = df.iloc[-1]
     return {"value": last["value"], "contributed": last["contributed"],
-            "profit": last["value"] - last["contributed"], "cagr": cagr, "dd": dd}
+            "profit": last["value"] - last["contributed"], "cagr": yearly_return(flows, last["value"]), "dd": dd}
 
 
 def money(x: float) -> str:
@@ -349,8 +360,11 @@ def trades_report(r: Result) -> str:
     out.append("  por año: " + " · ".join(f"{y} {money(v.sum())} ({len(v)})"
                                           for y, v in by_year))
     by_t = pd.Series(pnl, index=[t.ticker for t in tr]).groupby(level=0).agg(["sum", "count"])
-    out.append("  por nombre: " + " · ".join(f"{k} {money(r['sum'])} ({int(r['count'])})"
-                                             for k, r in by_t.sort_values("sum", ascending=False).iterrows()))
+    by_t = by_t.sort_values("sum", ascending=False)
+    show = lambda part: " · ".join(f"{k} {money(x['sum'])} ({int(x['count'])})" for k, x in part.iterrows())
+    out.append("  las que más dieron: " + show(by_t.head(6)))
+    if len(by_t) > 6:
+        out.append("  las que más quitaron: " + show(by_t.iloc[6:].tail(6).iloc[::-1]))
     sizes = np.array([t.usd for t in tr])
     out.append(f"  tamaño de cada posición: promedio ${sizes.mean():,.0f} "
                f"(de ${sizes.min():,.0f} a ${sizes.max():,.0f})")
@@ -397,7 +411,7 @@ def main() -> int:
                     help="prueba justa: la regla debe ganar antes Y después de esta fecha")
     ap.add_argument("--offline", action="store_true", help="usar los CSV ya bajados")
     ap.add_argument("--comparar", default="",
-                    help="ETFs para comparar comprándolos cada mes, p.ej. SMH,ARKK,NANC,KRUZ,BOTZ")
+                    help="ETFs para comparar comprándolos cada mes, p.ej. SMH,ARKK,NANC,GOP,BOTZ")
     ap.add_argument("--cortos", action="store_true",
                     help="también apostar a la baja (short) cuando la acción va en tendencia bajista")
     a = ap.parse_args()
@@ -405,7 +419,8 @@ def main() -> int:
     names = list(ETFS + STOCKS) + watchlist()
     data = load(names, a.offline, required=ETFS)
     wanted = [t.strip().upper() for t in a.comparar.split(",") if t.strip()]
-    extra = {t: (data[t] if t in data else load([t], a.offline)[t]) for t in wanted}
+    more = load([t for t in wanted if t not in data], a.offline)
+    extra = {t: data.get(t, more.get(t)) for t in wanted if t in data or t in more}
     print(f"\nCOSECHA · hasta ${a.aporte:,.0f} al mes, depositado cuando hay oportunidad "
           f"(comisión {a.comision:g} %) · {a.base:.0%} directo a {a.base_etf} · "
           f"{a.desde} → {a.hasta or 'hoy'}")

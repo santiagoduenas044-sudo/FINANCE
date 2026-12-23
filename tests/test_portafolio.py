@@ -117,3 +117,29 @@ def test_big_drops_are_their_own_kind_and_the_card_fee_is_charged():
     nofee = pf.simulate(data, "2019-01-01", None, 125.0, 0.0, "QQQ", opportunities=False)
     assert abs(bench.days[-1][1] / nofee.days[-1][1] - (1 - 0.0385)) < 1e-9
     assert "retroceso:" in pf.trades_report(r)
+
+
+def test_the_whole_script_survives_missing_and_young_tickers(tmp_path, monkeypatch, capsys):
+    names = list(dict.fromkeys(pf.ETFS + pf.STOCKS)) + pf.watchlist()[:20]
+    for i, t in enumerate(names):
+        df = _bars(i, n=2200)
+        (df.iloc[1500:] if i % 7 == 6 and t not in pf.ETFS else df).rename_axis("date").to_csv(tmp_path / f"{t}.csv")
+    (tmp_path / f"{names[-1]}.csv").unlink()                       # one of the list is gone
+    monkeypatch.setattr(pf, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["portafolio.py", "--offline", "--cortos", "--desde", "2019-01-01",
+                                      "--comparar", "SMH,KRUZ"])   # KRUZ: no such file
+    assert pf.main() == 0
+    out = capsys.readouterr()
+    assert "SEGUNDA MITAD" in out.out and "solo SMH cada mes" in out.out
+    assert "KRUZ" in out.err and "solo KRUZ" not in out.out
+
+
+def test_yearly_return_agrees_with_the_profit():
+    days = pd.bdate_range("2020-01-01", "2024-12-31")
+    flows = pd.Series(0.0, index=days)
+    flows.iloc[::21] = 100.0
+    growth = np.array([1.10 ** ((days[-1] - d).days / 365.25) for d in days])
+    assert abs(pf.yearly_return(flows, float((flows * growth).sum())) - 0.10) < 1e-6
+    for r in pf.run_all(_data(), "2019-01-01", None, 125.0, 0.0, "QQQ", fee=0.0385):
+        s = pf.stats(r)
+        assert (s["cagr"] > 0) == (s["profit"] > 0), r.name       # never a gain shown as a loss

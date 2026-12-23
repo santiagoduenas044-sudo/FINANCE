@@ -81,6 +81,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; background: var(--bg); }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { color: var(--ink-1); font: 14px/1.45 var(--sans); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
   min-height: 100vh;
   background: var(--bg); }
@@ -1057,7 +1058,7 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
             <input type="number" id="pf-aporte" value="125" min="10" step="5" style="width:90px"></label>
           <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="pf-cortos"> con cortos</label>
           <label class="btform" style="display:flex;gap:6px;align-items:center">comparar
-            <input type="text" id="pf-comparar" value="SMH,AIQ,ARKK,NANC,KRUZ" style="width:190px" aria-label="ETFs para comparar"></label>
+            <input type="text" id="pf-comparar" value="SMH,AIQ,ARKK,NANC,GOP" style="width:190px" aria-label="ETFs para comparar"></label>
           <button class="pbtn on" id="pf-go" type="button">Probar portafolio (~2–5 min)</button></div>
         <p class="foot" style="padding:0 18px 16px;margin-top:0">Desde 2015 con velas diarias: súper caídas, caídas fuertes,
           retrocesos (y cortos si lo marcas) en ETFs y en las acciones de tu lista, depositando con tarjeta (3.85 %) cuando hay
@@ -2341,7 +2342,9 @@ $("bt-compare").addEventListener("click", e => {
 const CMP = { net: ["Resultado", t => t.pts], avg: ["Por trade", t => t.pts / t.n], pf: ["Factor", t => t.pf ?? 99], wr: ["Acierto", t => t.wr],
   dd: ["Peor caída", t => -t.dd_pts], n: ["Trades", t => t.n] };
 function renderCompare() {
-  const runs = BT.runs.filter(r => r.total?.n), key = BT.sort || "net", f = CMP[key][1];
+  // the same set up and dates run twice gives the same result: keep the newest (the list comes newest first)
+  const seen = new Set(), runs = BT.runs.filter(r => { const k = [r.meta?.strategy, r.meta?.symbol, r.meta?.start, r.meta?.end].join("|");
+    return r.total?.n && !seen.has(k) && seen.add(k); }), key = BT.sort || "net", f = CMP[key][1];
   $("bt-cnt").textContent = runs.length ? `${runs.length} guardadas` : "";
   if (!runs.length) { $("bt-compare").innerHTML = `<div class="empty">Todavía no hay pruebas guardadas. Corre una en "Nueva prueba".</div>`; return; }
   const G = {};
@@ -2355,7 +2358,7 @@ function renderCompare() {
         rs.slice().sort((x, y) => f(y.total) - f(x.total)).map(r => {
           const t = r.total, pv = r.meta.point_value || 1, usd = t.pts * pv, [n, ...c] = String(r.meta.strategy || "").split(" · ");
           return `<tr class="go ${r.id === BT.sel ? "on" : ""}" data-run="${esc(r.id)}" tabindex="0"><td class="nm">${esc(c.length ? c.join(" · ") : n)}${c.length ? `<small>${esc(n)}</small>` : ""}</td>
-            <td class="net ${cls(usd)}">${dol(t.pts, pv)}<i class="bar" style="width:${(Math.abs(usd) / top * 100).toFixed(0)}%;max-width:84px;background:currentColor;opacity:.45"></i></td>
+            <td class="net ${cls(usd)}">${dol(t.pts, pv)}<i class="bar" style="width:${Math.max(2, Math.abs(usd) / top * 84).toFixed(0)}px;background:currentColor;opacity:.45"></i></td>
             <td class="num hide-s ${cls(t.pts)}">${dol(t.pts / t.n, pv)}</td><td class="num">${t.pf == null ? "∞" : num(t.pf, 2)}</td><td class="num hide-s">${Math.round(t.wr * 100)}%</td>
             <td class="num">${t.dd_pts != null ? dol(-t.dd_pts, pv) : "—"}</td><td class="num hide-s">${t.n.toLocaleString("en-US")}</td></tr>`; }).join("");
     }).join("") + `</tbody></table>`;
