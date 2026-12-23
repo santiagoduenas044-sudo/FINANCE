@@ -100,7 +100,7 @@ def load(tickers, offline: bool, required=()) -> dict[str, pd.DataFrame]:
     for t in dict.fromkeys(tickers):
         f = DATA_DIR / f"{t}.csv"
         try:
-            if not offline:
+            if not offline or not f.exists():       # a new name in the list: fetch it
                 print(f"  bajando {t}...", file=sys.stderr, flush=True)
                 df = download(t)
                 f.parent.mkdir(parents=True, exist_ok=True)
@@ -371,6 +371,26 @@ def trades_report(r: Result) -> str:
     return "\n".join(out)
 
 
+def buy_the_list(data: dict, names, start: str, end: str | None, aporte: float,
+                 fee: float, base_etf: str = "QQQ") -> Result:
+    """No rule at all: every month the same dollars into EVERY stock of the
+    list that trades by then, never sold. The list was written today, knowing
+    who went up; if this earns as much as the bot, the list did it, not the rule."""
+    days = data[base_etf].loc[start:end].index
+    px = pd.DataFrame({t: data[t]["close"] for t in names if t in data}).reindex(days).ffill()
+    res = Result("la misma lista, por igual", fee=fee)
+    shares, contributed, last_month = np.zeros(px.shape[1]), 0.0, None
+    P = px.to_numpy(float)
+    for i, d in enumerate(days):
+        ok = np.isfinite(P[i])
+        if d.month != last_month and ok.any():
+            last_month = d.month
+            contributed += aporte
+            shares[ok] += aporte * (1 - fee) / ok.sum() / (P[i][ok] * (1 + SLIP))
+        res.days.append((d, float(shares[ok] @ P[i][ok]), contributed))
+    return res
+
+
 def run_all(data: dict, start: str, end: str | None, aporte: float, base_pct: float,
             base_etf: str, extra: dict | None = None, shorts: bool = False,
             fee: float = 0.0) -> list[Result]:
@@ -393,8 +413,44 @@ def run_all(data: dict, start: str, end: str | None, aporte: float, base_pct: fl
                  name="solo QQQ cada mes"),
         simulate(data, start, end, aporte, base_pct, "VOO", opportunities=False, fee=fee,
                  name="solo VOO cada mes"),
+        buy_the_list(data, [t for t in data if t not in ETFS], start, end, aporte, fee),
+        simulate({t: data[t] for t in ETFS}, start, end, aporte, base_pct, base_etf,
+                 shorts=shorts, fee=fee, name="el bot, solo con ETFs"),
         *others,
     ]
+
+
+def _curve(r: Result) -> list:
+    """[day, value, contributed] at each week's end: enough for a chart."""
+    df = pd.DataFrame(r.days, columns=["day", "value", "in"]).set_index("day")
+    wk = df.groupby(df.index.to_period("W")).tail(1)
+    return [[f"{d:%Y-%m-%d}", round(float(v), 2), round(float(c), 2)]
+            for d, v, c in zip(wk.index, wk["value"], wk["in"])]
+
+
+def as_data(runs: list[Result], title: str) -> dict:
+    """One period for the dashboard: every way with its curve, and the bot's
+    trades by kind, year and name."""
+    bot = runs[0]
+    closed = [t for t in bot.trades if t.why != "abierta"]
+    total = sum(t.pnl for t in closed)
+    group = lambda key: {k: [t for t in closed if key(t) == k] for k in dict.fromkeys(map(key, closed))}
+    line = lambda k, ts: {"name": str(k), "n": len(ts), "won": sum(t.pnl > 0 for t in ts) / len(ts),
+                          "avg": sum(t.pnl for t in ts) / len(ts), "usd": sum(t.pnl for t in ts)}
+    row = lambda t: {"ticker": t.ticker, "kind": t.kind, "in": f"{t.entry_day:%Y-%m-%d}",
+                     "out": f"{t.exit_day:%Y-%m-%d}", "entry": t.entry, "exit": t.exit, "stop": t.stop,
+                     "target": t.target, "usd": t.usd, "pnl": t.pnl, "why": t.why}
+    names = sorted((line(k, v) for k, v in group(lambda t: t.ticker).items()), key=lambda x: -x["usd"])
+    return {"title": title, "start": f"{bot.days[0][0]:%Y-%m-%d}", "end": f"{bot.days[-1][0]:%Y-%m-%d}",
+            "runs": [{"name": r.name, "since": f"{r.days[0][0]:%Y-%m-%d}",
+                      **{k: float(v) if np.isfinite(v) else None for k, v in stats(r).items()}, "curve": _curve(r)} for r in runs],
+            "n": len(closed), "won": sum(t.pnl > 0 for t in closed) / len(closed) if closed else None,
+            "usd": total, "kinds": [line(k, v) for k, v in group(lambda t: t.kind).items()],
+            "years": sorted((line(k, v) for k, v in group(lambda t: t.exit_day.year).items()),
+                            key=lambda x: x["name"]),
+            "names": names[:8] + [x for x in names[8:][-8:] if x["usd"] < 0],
+            "last": [row(t) for t in closed[-12:]][::-1],
+            "open": [row(t) for t in bot.trades if t.why == "abierta"]}
 
 
 def main() -> int:
@@ -414,6 +470,7 @@ def main() -> int:
                     help="ETFs para comparar comprándolos cada mes, p.ej. SMH,ARKK,NANC,GOP,BOTZ")
     ap.add_argument("--cortos", action="store_true",
                     help="también apostar a la baja (short) cuando la acción va en tendencia bajista")
+    ap.add_argument("--json-out", help="guardar el resultado como datos (dashboard)")
     a = ap.parse_args()
 
     names = list(ETFS + STOCKS) + watchlist()
@@ -430,16 +487,22 @@ def main() -> int:
     full = run_all(data, a.desde, a.hasta, a.aporte, a.base, a.base_etf, extra, a.cortos, fee)
     print(report(full, "TODO EL PERÍODO"))
     print(trades_report(full[0]))
+    periods = [as_data(full, "Todo")]
     before = pd.Timestamp(a.corte) - pd.Timedelta(days=1)
     for title, s, e in ((f"PRIMERA MITAD (hasta {before:%Y-%m-%d})", a.desde, f"{before:%Y-%m-%d}"),
                         (f"SEGUNDA MITAD (desde {a.corte})", a.corte, a.hasta)):
         print()
         runs = run_all(data, s, e, a.aporte, a.base, a.base_etf, extra, a.cortos, fee)
+        periods.append(as_data(runs, f"{s[:4]}–{e[:4] if e else 'hoy'}"))
         print(report(runs, title))
         print(trades_report(runs[0]))
     print("\nEn papel, con dividendos reinvertidos, la comisión del depósito en todas las "
           "filas, sin comisión por operar y 0.05 % de deslizamiento por lado. "
           "No es consejo financiero.")
+    if a.json_out:
+        Path(a.json_out).write_text(json.dumps({
+            "aporte": a.aporte, "fee": fee, "cortos": a.cortos, "stocks": len(data) - len(ETFS),
+            "made": f"{pd.Timestamp.now(tz='America/New_York'):%Y-%m-%d %H:%M}", "periods": periods}))
     return 0
 
 

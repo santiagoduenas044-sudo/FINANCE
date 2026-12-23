@@ -721,6 +721,10 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
     def portafolio_status() -> dict:
         return portfolio.status()
 
+    @app.get("/api/portafolio/result")
+    def portafolio_result() -> dict:
+        return {"result": portfolio.result()}
+
     @app.post("/api/portafolio/run")
     def portafolio_run(aporte: float = 125.0, cortos: bool = False, comparar: str = "",
                        desde: str = "2015-01-01") -> dict:

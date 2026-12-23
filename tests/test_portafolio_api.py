@@ -1,4 +1,4 @@
-"""Dashboard: COSECHA (the monthly portfolio) runs from the Backtest view."""
+"""Dashboard: COSECHA (the monthly portfolio) runs from its own page."""
 import shutil
 import sys
 import time
@@ -42,6 +42,16 @@ def test_portfolio_runs_from_the_dashboard(tmp_path):
         assert st["state"] == "done", st["text"][-2000:]
         assert "solo QQQ cada mes" in st["text"] and "COSECHA (bot) + cortos" in st["text"]
         assert "solo SMH cada mes" in st["text"]
+        # the same result as data, for the charts
+        res = client.get("/api/portafolio/result").json()["result"]
+        assert [p["title"] for p in res["periods"]][0] == "Todo" and len(res["periods"]) == 3
+        full = res["periods"][0]
+        names = [r["name"] for r in full["runs"]]
+        assert "la misma lista, por igual" in names and "el bot, solo con ETFs" in names
+        bot = full["runs"][0]
+        assert abs(bot["curve"][-1][1] - bot["value"]) < 0.01
+        for part in ("kinds", "years"):
+            assert abs(sum(x["usd"] for x in full[part]) - full["usd"]) < 0.01
     finally:
         shutil.rmtree(daily)
         if real:

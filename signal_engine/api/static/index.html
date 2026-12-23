@@ -896,6 +896,55 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
   border: 1px solid rgba(255, 255, 255, .18); color: #eef3ef; }
 .story .snav button.pri { background: var(--acc-d); color: #04060a; border-color: transparent; }
 @media (prefers-reduced-motion: reduce) { .story .sbody, .story svg.scurve path.ln { animation: none; stroke-dashoffset: 0; } }
+/* ── Cosecha ── */
+:root { --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647; }
+:root[data-theme="dark"] { --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263; }
+.cohead { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: flex-end; justify-content: space-between; }
+.cohead .k { font-size: 13px; color: var(--ink-3); }
+.cohead .v { font: 700 46px/1.05 var(--sans); letter-spacing: -.035em; font-variant-numeric: tabular-nums; margin: 4px 0 6px; }
+.cohead .s { font-size: 13.5px; color: var(--ink-2); }
+.coctl { display: flex; flex-wrap: wrap; gap: 8px; }
+.cofacts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line); margin: 16px 0 0; padding-top: 16px; gap: 12px; }
+.cofacts dt { font-size: 12.5px; color: var(--ink-3); } .cofacts dd { margin: 3px 0 0; font: 600 18px var(--sans); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.cochips { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 6px; }
+.cochips button { display: inline-flex; align-items: center; gap: 7px; padding: 7px 11px; border-radius: 99px; border: 1px solid var(--rule); font-size: 12.5px; color: var(--ink-3); background: transparent; }
+.cochips button i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); opacity: .35; }
+.cochips button[aria-pressed="true"] { color: var(--ink-1); background: var(--panel-2); } .cochips button[aria-pressed="true"] i { opacity: 1; }
+.coplot { position: relative; height: 300px; margin-top: 10px; touch-action: pan-y; }
+.coplot svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.coplot text { font: 11px var(--sans); fill: var(--ink-3); font-variant-numeric: tabular-nums; }
+.coplot text.end { fill: var(--ink-1); font-weight: 600; }
+.coplot .cx { position: absolute; top: 8px; bottom: 24px; width: 1px; background: var(--rule-strong); pointer-events: none; }
+.coplot .tip { position: absolute; top: 4px; z-index: 2; padding: 9px 11px; border-radius: 10px; background: var(--pop); border: 1px solid var(--rule-strong); font-size: 12px; color: var(--ink-2); pointer-events: none; white-space: nowrap; }
+.coplot .tip b { display: block; color: var(--ink-1); margin-bottom: 4px; }
+.coplot .tip div { display: flex; align-items: center; gap: 7px; line-height: 1.7; } .coplot .tip div span { margin-left: auto; padding-left: 14px; color: var(--ink-1); font-weight: 600; font-variant-numeric: tabular-nums; }
+.coplot .tip i { width: 8px; height: 8px; border-radius: 50%; }
+.cosl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 24px; } .cosl.one { grid-template-columns: minmax(0, 420px); }
+.cosl label { font-size: 12.5px; color: var(--ink-3); display: block; } .cosl b { display: block; font: 650 20px var(--sans); color: var(--ink-1); letter-spacing: -.02em; margin: 2px 0 6px; font-variant-numeric: tabular-nums; }
+.cosl input { width: 100%; height: 28px; margin: 0; }
+.coscen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.coscen > div { padding: 14px; border-radius: 12px; background: var(--panel-2); min-width: 0; }
+.coscen .n { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--ink-2); } .coscen .n i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none; }
+.coscen .f { font: 700 24px var(--sans); letter-spacing: -.03em; margin: 6px 0 2px; font-variant-numeric: tabular-nums; } .coscen .d { font-size: 12.5px; color: var(--ink-3); line-height: 1.5; }
+.cochk { display: flex; gap: 9px; align-items: center; margin-top: 14px; font-size: 13px; color: var(--ink-2); } .cochk input { width: 18px; height: 18px; flex: none; }
+.cobig { font-size: 16px; line-height: 1.5; margin: 14px 0 0; color: var(--ink-2); } .cobig b { color: var(--ink-1); font-size: 22px; letter-spacing: -.02em; }
+.cosay { margin: 0; padding: 0; list-style: none; } .cosay li { padding: 13px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.55; color: var(--ink-2); } .cosay li:first-child { border: 0; padding-top: 0; } .cosay li:last-child { padding-bottom: 0; } .cosay b { color: var(--ink-1); }
+.cobars { display: flex; align-items: stretch; height: 210px; gap: 2px; }
+.cobars > div { flex: 1; min-width: 0; display: grid; justify-items: center; position: relative; }
+.cobars i { position: absolute; width: min(70%, 40px); border-radius: 4px 4px 0 0; background: var(--good); } .cobars i.n { background: var(--critical); border-radius: 0 0 4px 4px; }
+.cobars span { position: absolute; font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; } .cobars small { position: absolute; bottom: 0; font-size: 11px; color: var(--ink-3); }
+.corow { display: grid; grid-template-columns: 58px minmax(0, 1fr) 84px; gap: 10px; align-items: center; padding: 6px 0; font-size: 13px; } .corow b { font-weight: 600; }
+.corow .b { height: 10px; position: relative; } .corow .b i { position: absolute; top: 0; bottom: 0; border-radius: 0 4px 4px 0; background: var(--good); } .corow .b i.n { background: var(--critical); border-radius: 4px 0 0 4px; }
+.corow .u { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.codet { margin-top: 12px; } .codet summary { cursor: pointer; font-size: 13px; color: var(--ink-2); padding: 6px 0; } .codet pre { overflow: auto; max-height: 460px; }
+.cotb th:not(:first-child), .cotb td:not(:first-child) { text-align: right; } .cotb td i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; }
+@media (max-width: 1040px) { .cosl { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  #co-leg { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -20px; padding-inline: 20px; } #co-leg button { flex: none; }
+  .cohead .v { font-size: 38px; } .cofacts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .coplot { height: 260px; }
+  .cosl { gap: 14px 16px; } .coscen { grid-template-columns: minmax(0, 1fr); } .cotb th, .cotb td { padding: 10px 7px; font-size: 12.5px; } .cotb .hs { display: none; }
+  .coscen > div { padding: 12px 14px; } .cobars span { font-size: 10px; }
+}
 </style>
 </head>
 <body>
@@ -910,8 +959,9 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
     <button type="button" data-view="bots"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4"/><circle cx="9" cy="13" r="1.2"/><circle cx="15" cy="13" r="1.2"/><path d="M2 12v3M22 12v3"/></svg><span class="lb">Bots</span><kbd>2</kbd></button>
     <button type="button" data-view="history"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="lb">Historial</span><kbd>3</kbd></button>
     <button type="button" data-view="backtest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 15h9"/></svg><span class="lb">Backtest</span><kbd>4</kbd></button>
-    <button type="button" data-view="practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M17 4v16"/><rect x="5" y="8" width="4" height="7" rx="1"/><rect x="15" y="6" width="4" height="9" rx="1"/></svg><span class="lb">Práctica</span><kbd>5</kbd></button>
-    <button type="button" data-view="system"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="lb">Sistema</span><kbd>6</kbd></button>
+    <button type="button" data-view="cosecha"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-9"/><path d="M12 12c0-4 2.8-7 8-7 0 4.5-3 7-8 7z"/><path d="M12 15c0-3-2.2-5.5-7-5.5C5 13 7.5 15 12 15z"/><path d="M7 21h10"/></svg><span class="lb">Cosecha</span><kbd>5</kbd></button>
+    <button type="button" data-view="practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M17 4v16"/><rect x="5" y="8" width="4" height="7" rx="1"/><rect x="15" y="6" width="4" height="9" rx="1"/></svg><span class="lb">Práctica</span><kbd>6</kbd></button>
+    <button type="button" data-view="system"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="lb">Sistema</span><kbd>7</kbd></button>
   </nav>
   <div class="sbfill"></div>
   <div class="sbcard" id="sb-bots">
@@ -1018,7 +1068,7 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
 
     <!-- ═════════ 3 · BACKTEST ═════════ -->
     <section class="view" id="v-backtest">
-      <div class="subt" data-g="bt"><button type="button" data-p="res">Resultados</button><button type="button" data-p="new">Nueva prueba<span class="run" id="bt-run" hidden></span></button><button type="button" data-p="fo">Fondeo</button><button type="button" data-p="pf">Portafolio</button><button type="button" data-p="lab">Laboratorio</button></div>
+      <div class="subt" data-g="bt"><button type="button" data-p="res">Resultados</button><button type="button" data-p="new">Nueva prueba<span class="run" id="bt-run" hidden></span></button><button type="button" data-p="fo">Fondeo</button><button type="button" data-p="lab">Laboratorio</button></div>
       <div data-pane="bt:new" class="panel mb">
         <div class="ph"><h2>Nueva prueba</h2><div class="gap"></div>
           <span class="pill"><span class="k">estado</span><span class="v" id="bt-state">—</span></span></div>
@@ -1050,21 +1100,6 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
           ✔ = gana en 2021–2023 Y en 2024–2026. "Riesgo fijo" usa los MNQ que caben en $300 de stop.
           "Escalado al precio": los límites en puntos crecen con el NQ (50 pts a 15,000 = 100 pts a 30,000).</p>
         <div class="pb" id="lab-wrap" hidden><pre class="report" id="lab-out"></pre></div>
-      </div>
-      <div data-pane="bt:pf" class="panel mb">
-        <div class="ph"><h2>Portafolio COSECHA</h2><div class="gap"></div>
-          <span class="pill"><span class="v" id="pf-state">—</span></span></div>
-        <div class="pb" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-          <label class="btform" style="display:flex;gap:6px;align-items:center">$ al mes
-            <input type="number" id="pf-aporte" value="125" min="10" step="5" style="width:90px"></label>
-          <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="pf-cortos"> con cortos</label>
-          <label class="btform" style="display:flex;gap:6px;align-items:center">comparar
-            <input type="text" id="pf-comparar" value="SMH,AIQ,ARKK,NANC,GOP" style="width:190px" aria-label="ETFs para comparar"></label>
-          <button class="pbtn on" id="pf-go" type="button">Probar portafolio (~2–5 min)</button></div>
-        <p class="foot" style="padding:0 18px 16px;margin-top:0">Desde 2015 con velas diarias: súper caídas, caídas fuertes,
-          retrocesos (y cortos si lo marcas) en ETFs y en las acciones de tu lista, depositando con tarjeta (3.85 %) cuando hay
-          oportunidad. Lo compara contra comprar QQQ o VOO cada mes, y contra los ETFs que escribas. Solo papel.</p>
-        <div class="pb" id="pf-wrap" hidden><pre class="report" id="pf-out"></pre></div>
       </div>
       <div data-pane="bt:fo">
         <div class="panel mb"><div class="ph"><h2>¿Pasaría una cuenta de Apex?</h2><div class="gap"></div>
@@ -1124,6 +1159,48 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
       </div>
       </div>
     </section>
+
+  <!-- ═════════ COSECHA ═════════ -->
+  <section class="view" id="v-cosecha">
+    <div id="co-res"><div class="card mb"><div class="empty">Cargando…</div></div></div>
+
+    <div class="card mb"><h3>Proyección</h3>
+      <div class="body">
+        <div class="cosl">
+          <label>Pones al mes <b id="co-m-v"></b><input type="range" id="co-m" min="25" max="1500" step="25"></label>
+          <label>Durante <b id="co-y-v"></b><input type="range" id="co-y" min="1" max="40" step="1"></label>
+          <label>Mi escenario, al año <b id="co-r-v"></b><input type="range" id="co-r" min="0" max="35" step="0.1"></label>
+          <label>Ya tengo <b id="co-c-v"></b><input type="range" id="co-c" min="0" max="20000" step="100"></label>
+        </div>
+        <div class="cochips" id="co-quick"></div>
+        <div id="co-proj"></div>
+        <div class="coscen" id="co-scen"></div>
+        <label class="cochk"><input type="checkbox" id="co-inf"> Mostrar en dólares de hoy (descuenta 3 % de inflación al año)</label>
+        <p class="foot" id="co-pnote"></p>
+      </div></div>
+
+    <div class="card mb"><h3>¿Cuándo podría vivir de esto?</h3>
+      <div class="body">
+        <div class="cosl one"><label>Quiero sacar al mes <b id="co-g-v"></b><input type="range" id="co-g" min="100" max="5000" step="100"></label></div>
+        <p class="cobig" id="co-need"></p>
+        <div class="coscen" id="co-when"></div>
+        <p class="foot">Sacar 4 % al año es la regla común para que el dinero dure unos 30 años; no es una garantía.
+          Usa lo que pones al mes y lo que ya tienes de la proyección de arriba. No cuenta impuestos.</p>
+      </div></div>
+
+    <div id="co-more"></div>
+
+    <div class="card"><h3>Probar de nuevo <span class="r" id="pf-state">—</span></h3>
+      <div class="body">
+        <div class="btform owner-only">
+          <label>Dólares al mes<input type="number" id="pf-aporte" value="125" min="10" step="5" inputmode="decimal" style="width:120px"></label>
+          <label>Comparar con estos ETFs<input type="text" id="pf-comparar" value="SMH,AIQ,ARKK,NANC,GOP" autocapitalize="characters" style="width:230px"></label>
+          <button id="pf-go" type="button">Correr la prueba</button></div>
+        <label class="cochk owner-only"><input type="checkbox" id="pf-cortos"> También apostar a la baja (cortos)</label>
+        <p class="foot">Desde 2015 con velas diarias, en papel. Tarda de 2 a 5 minutos y puedes cerrar la página mientras corre.</p>
+        <details class="codet" id="pf-wrap" hidden><summary>Ver el informe en texto</summary><pre class="report" id="pf-out"></pre></details>
+      </div></div>
+  </section>
 
   <!-- ═════════ 4 · PRÁCTICA ═════════ -->
   <section class="view" id="v-practice">
@@ -1342,7 +1419,7 @@ function tile(lab, fig, sub, tone) {
 /* ───────────────────────── estado ───────────────────────── */
 const S = { view: "panel", symbol: null, symbols: [], status: null, chart: null,
   open: [], closed: [], ideas: { ideas: [] }, decisions: [], movers: null, tick: 0 };
-const VIEWS = ["panel", "bots", "history", "backtest", "practice", "system"];
+const VIEWS = ["panel", "bots", "history", "backtest", "cosecha", "practice", "system"];
 
 // título y subtítulo de la barra superior para cada pestaña
 const TITLES = {
@@ -1350,6 +1427,7 @@ const TITLES = {
   bots: ["Central de bots", "Qué hace cada bot ahora y cómo le va a cada versión."],
   history: ["Historial", "El calendario y las operaciones de cada bot."],
   backtest: ["Backtest y laboratorio", "Prueba estrategias con años de datos reales."],
+  cosecha: ["Cosecha", "Tu portafolio de inversión: la prueba y las proyecciones."],
   practice: ["Práctica", "Velas reales, cuenta de papel."],
   system: ["Sistema", "Actualizaciones, salud del bot y accesos."],
 };
@@ -1510,7 +1588,7 @@ $("ap-theme").addEventListener("click", e => {
 paintAccent();
 document.addEventListener("keydown", e => {
   if (/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || "") || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (/^[1-6]$/.test(e.key) && !SOLO) { setView(VIEWS[Number(e.key) - 1]); return; }
+  if (/^[1-7]$/.test(e.key) && !SOLO) { setView(VIEWS[Number(e.key) - 1]); return; }
   if (S.view === "practice") prKey(e);
 });
 
@@ -2293,23 +2371,181 @@ async function labPoll() {
     if (st.state === "running") LAB.timer = setTimeout(labPoll, 4000);
   } catch (e) { $("lab-state").textContent = "⚠ " + e.message; }
 }
-const PF = { timer: null };
+/* ───────── Cosecha: la prueba (scripts/portafolio.py --json-out) y las proyecciones ───────── */
+const PF = { timer: null, init: false, id: null, res: null, per: 0, log: false, show: {} };
+const usdP = v => v == null || !isFinite(v) ? "—" : `${v < 0 ? "−" : ""}$${Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+const usdK = v => { const a = Math.abs(v), s = v < 0 ? "−" : ""; return a >= 1e6 ? `${s}$${+(a / 1e6).toFixed(a >= 1e7 ? 0 : 1)}M` : a >= 1e3 ? `${s}$${+(a / 1e3).toFixed(a >= 1e4 ? 0 : 1)}k` : `${s}$${Math.round(a)}`; };
+const pct = (v, d = 1) => v == null || !isFinite(v) ? "—" : `${v < 0 ? "−" : ""}${num(Math.abs(v) * 100, d)} %`;
+// each way keeps its color and short name, whatever is shown
+function coWay(r, i, names) {
+  const n = r.name;
+  if (i === 0) return { k: "bot", t: "Bot", long: "Cosecha (el bot)", c: "--s1" };
+  if (n.startsWith("la misma lista")) return { k: "list", t: "Misma lista", long: "La misma lista, comprada por igual cada mes", c: "--s2" };
+  if (n === "solo QQQ cada mes") return { k: "QQQ", t: "QQQ", long: "QQQ cada mes", c: "--s3" };
+  if (n === "solo VOO cada mes") return { k: "VOO", t: "VOO", long: "VOO cada mes", c: "--s4" };
+  if (n.startsWith("el bot, solo")) return { k: "etf", t: "Bot en ETFs", long: "El bot, solo con ETFs", c: "--s5" };
+  const t = (n.match(/^solo (\S+)/) || [0, n])[1], j = names.indexOf(n);
+  return { k: t, t, long: t + " cada mes", c: ["--s6", "--s7", "--s8"][j] || "--ink-3" };
+}
+function coTicks(hi) { const p = 10 ** Math.floor(Math.log10(hi / 4 || 1)), st = [1, 2, 2.5, 5, 10].map(m => m * p).find(x => hi / x <= 5) || hi; const o = []; for (let v = 0; v <= hi; v += st) o.push(v); return o; }
+// several lines on one dollar axis, names at their ends, crosshair with every value
+function coPlot(el, { series, n, xl, xt, log, end = true }) {
+  const W = Math.max(280, el.clientWidth || 600), narrow = W < 520, H = el.clientHeight || 300, L = 44, R = end ? (narrow ? 70 : 88) : 10, T = 10, B = 24;
+  const all = series.flatMap(s => s.v.filter(v => v != null && isFinite(v)));
+  const hi = Math.max(...all, 1) * 1.04, lo = log ? Math.max(50, Math.min(...all.filter(v => v > 0))) : 0;
+  const x = i => L + i / Math.max(1, n - 1) * (W - L - R);
+  const y = v => T + (H - T - B) * (1 - (log ? Math.log(Math.max(v, lo) / lo) / Math.log(hi / lo) : v / hi));
+  const ticks = log ? [100, 300, 1000, 3000, 10000, 30000, 100000, 300000, 1e6, 3e6].filter(v => v >= lo && v <= hi) : coTicks(hi);
+  const path = s => { let d = "", on = false; s.v.forEach((v, i) => { if (v == null) { on = false; return; } d += `${on ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`; on = true; }); return d; };
+  const ends = end ? series.filter(s => s.t && s.v.at(-1) != null).map(s => ({ s, y: y(s.v.at(-1)) })).sort((a, b) => a.y - b.y) : [];
+  for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 14);
+  const over = ends.length ? ends.at(-1).y - (H - B) : 0;
+  if (over > 0) for (let i = ends.length - 1, lim = H - B; i >= 0; i--, lim -= 14) ends[i].y = Math.min(ends[i].y, lim);
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(series.filter(s => s.t).map(s => `${s.t} ${usdP(s.v.at(-1))}`).join(", "))}">
+    ${ticks.map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${usdK(v)}</text>`).join("")}
+    ${xl(narrow).map(([i, t]) => `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${esc(t)}</text>`).join("")}
+    ${[...series].reverse().map(s => `<path d="${path(s)}" fill="none" stroke="var(${s.c})" stroke-width="${s.w || 2}" stroke-linejoin="round" stroke-linecap="round"${s.dash ? ` stroke-dasharray="4 5"` : ""}/>`).join("")}
+    ${ends.map(e => `<circle cx="${x(n - 1)}" cy="${y(e.s.v.at(-1))}" r="4" fill="var(${e.s.c})" stroke="var(--panel)" stroke-width="2"/><text class="end" x="${W - R + 9}" y="${e.y + 4}">${esc(e.s.t)}</text>`).join("")}
+    </svg><div class="cx" hidden></div><div class="tip" hidden></div>`;
+  const cx = el.querySelector(".cx"), tip = el.querySelector(".tip");
+  el.onpointermove = el.onpointerdown = ev => {
+    const b = el.getBoundingClientRect(), i = Math.max(0, Math.min(n - 1, Math.round((ev.clientX - b.left - L) / (W - L - R) * (n - 1))));
+    cx.hidden = tip.hidden = false; cx.style.left = x(i) + "px";
+    tip.innerHTML = `<b>${esc(xt(i))}</b>` + series.filter(s => s.v[i] != null).sort((p, q) => q.v[i] - p.v[i]).map(s => `<div><i style="background:var(${s.c})"></i>${esc(s.t || s.n)}<span>${usdP(s.v[i])}</span></div>`).join("");
+    tip.style.left = Math.max(0, Math.min(W - tip.offsetWidth, x(i) + (x(i) > W / 2 ? -tip.offsetWidth - 12 : 12))) + "px";
+  };
+  el.onpointerleave = () => { cx.hidden = tip.hidden = true; };
+}
+const CO_KIND = { "super caída": "El índice baja 10 % o más desde su máximo y rebota.", "caída fuerte": "Una acción en subida se cae 7 % o más en un día y rebota.",
+  "retroceso": "Una acción en subida descansa en su promedio de 20 días y sigue.", "corto": "Apuesta a la baja en una acción que viene cayendo." };
+const coDate = d => new Intl.DateTimeFormat("es-MX", { timeZone: "UTC", day: "numeric", month: "short", year: "2-digit" }).format(new Date(d + "T12:00:00Z"));
+const coWhy = w => ({ objetivo: "llegó al objetivo", stop: "stop", tiempo: "se acabó el tiempo" }[w] || w);
+
+function coWays(P) {
+  const known = r => /^(la misma|solo (QQQ|VOO) |el bot, solo)/.test(r.name), extra = P.runs.slice(1).filter(r => !known(r)).map(r => r.name);
+  return P.runs.map((r, i) => ({ ...r, w: coWay(r, i, extra) }));
+}
+function coChart() {
+  const P = PF.res.periods[PF.per], ways = coWays(P), days = ways[0].curve.map(c => c[0]);
+  const on = ways.filter(r => PF.show[r.w.k] ?? ["bot", "list", "QQQ", "VOO"].includes(r.w.k));
+  const at = r => { let j = -1; return days.map(d => { while (j + 1 < r.curve.length && r.curve[j + 1][0] <= d) j++; return j < 0 ? null : r.curve[j][1]; }); };
+  $("co-leg").innerHTML = ways.map(r => `<button type="button" data-k="${esc(r.w.k)}" aria-pressed="${on.includes(r)}" style="--c:var(${r.w.c})"><i></i>${esc(r.w.t)}</button>`).join("");
+  const years = []; days.forEach((d, i) => { const y = d.slice(0, 4); if (i && y !== days[i - 1].slice(0, 4)) years.push([i, y]); });
+  coPlot($("co-plot"), { n: days.length, log: PF.log, xt: i => coDate(days[i]),
+    xl: nar => { const st = Math.ceil(years.length / (nar ? 4 : 11)); return years.filter((_, i) => i % st === 0); },
+    series: [...on.map(r => ({ v: at(r), t: r.w.t, c: r.w.c, w: r.w.k === "bot" ? 3 : 2 })), { v: ways[0].curve.map(c => c[2]), n: "Lo que pusiste", c: "--ink-3", dash: 1, w: 1.5 }] });
+}
+function coSay(P, ways) {
+  const get = k => ways.find(r => r.w.k === k), bot = ways[0], list = get("list"), q = get("QQQ"), etf = get("etf"), out = [];
+  if (q) out.push(bot.value > q.value ? `Con el mismo dinero, el bot terminó con <b>${usdP(bot.value - q.value)} más</b> que comprar QQQ cada mes.` : `Comprar QQQ cada mes terminó con <b>${usdP(q.value - bot.value)} más</b> que el bot.`);
+  if (list) out.push((bot.value > list.value * 1.05 ? `La regla sí suma: comprar las mismas acciones sin ninguna regla dio <b>${usdP(list.value)}</b>, menos que el bot.`
+    : bot.value < list.value * .95 ? `Comprar las mismas acciones sin ninguna regla dio <b>${usdP(list.value)}</b>, más que el bot. Aquí el mérito es de la lista, no de la regla.`
+    : `Comprar las mismas acciones sin ninguna regla dio <b>${usdP(list.value)}</b>, casi igual que el bot.`) + ` La lista se escribió hoy, sabiendo qué empresas crecieron, así que los dos números salen mejores de lo que habrían sido en vivo.`);
+  const best = [...P.years].sort((a, b) => b.usd - a.usd)[0];
+  if (best && P.usd > 0 && best.usd / P.usd > .3) out.push(`<b>${pct(Math.min(1, best.usd / P.usd), 0)}</b> de la ganancia de los trades salió de <b>${esc(best.name)}</b>. Un solo año pesa mucho: no esperes ese ritmo siempre.`);
+  if (etf && q) out.push(`Solo con ETFs, donde escoger la lista casi no influye, el bot hizo <b>${pct(etf.cagr)}</b> al año y QQQ <b>${pct(q.cagr)}</b>.`);
+  out.push(`En el peor momento la cuenta cayó <b>${pct(Math.abs(bot.dd), 0)}</b> desde su máximo. Con $10,000 sería ver $${num(10000 * (1 + bot.dd), 0)}.`);
+  return out;
+}
+function coResult() {
+  const D = PF.res, box = $("co-res");
+  if (!D) { box.innerHTML = `<div class="card mb"><div class="empty">Corre la prueba una vez para ver aquí las gráficas.<br>Está al final de esta página, en "Probar de nuevo".</div></div>`; $("co-more").innerHTML = ""; return; }
+  const P = D.periods[PF.per] || D.periods[PF.per = 0], ways = coWays(P), bot = ways[0], sorted = [...ways].sort((a, b) => b.value - a.value);
+  const mx = Math.max(...P.years.map(y => y.usd), 0), mn = Math.min(...P.years.map(y => y.usd), 0), HB = 150, r = mx - mn || 1, zero = 20 + mx / r * HB;
+  const nm = Math.max(...P.names.map(n => Math.abs(n.usd)), 1), neg = P.names.some(n => n.usd < 0), z = neg ? 50 : 0;
+  const trade = (t, open) => `<tr><td><b style="color:var(--ink-1)">${esc(t.ticker)}</b></td><td class="hs">${esc(t.kind)}</td><td>${coDate(t.in)}</td>${open
+    ? `<td>${usdP(t.usd)}</td><td class="hs">${num(t.stop)}</td><td class="hs">${num(t.target)}</td>` : `<td class="hs">${coDate(t.out)}</td><td class="hs">${esc(coWhy(t.why))}</td>`}<td class="${cls(t.pnl)}" style="font-weight:600">${usd0(t.pnl)}</td></tr>`;
+  box.innerHTML = `
+  <div class="card mb"><div class="body" style="padding-top:20px">
+    <div class="cohead"><div><div class="k">La prueba con Cosecha habría llegado a</div><div class="v">${usdP(bot.value)}</div>
+      <div class="s">Poniendo ${usdP(D.aporte)} al mes${D.fee ? `, con ${num(D.fee * 100)} % de comisión de tarjeta` : ""}</div></div>
+      <div class="coctl"><div class="seg" id="co-per" role="group" aria-label="Período">${D.periods.map((p, i) => `<button type="button" data-i="${i}" aria-pressed="${i === PF.per}">${esc(p.title)}</button>`).join("")}</div>
+        <div class="seg" id="co-log" role="group" aria-label="Escala"><button type="button" data-l="0" aria-pressed="${!PF.log}">Dólares</button><button type="button" data-l="1" aria-pressed="${PF.log}">Proporcional</button></div></div></div>
+    <div class="cochips" id="co-leg"></div><div class="coplot" id="co-plot"></div>
+    <dl class="cofacts"><div><dt>Pusiste</dt><dd>${usdP(bot.contributed)}</dd></div><div><dt>Ganancia</dt><dd class="${cls(bot.profit)}">${usd0(bot.profit)}</dd></div>
+      <div><dt>Al año</dt><dd>${pct(bot.cagr)}</dd></div><div><dt>Peor caída</dt><dd>${pct(bot.dd)}</dd></div></dl>
+    <p class="foot">Línea punteada: lo que pusiste. ${PF.per ? "Este período empieza desde cero. " : ""}Prueba en papel del ${coDate(P.start)} al ${coDate(P.end)}.</p></div></div>`;
+  $("co-more").innerHTML = `
+  <div class="grid g-2 mb"><div class="card"><h3>Lo que dice la prueba</h3><div class="body"><ul class="cosay">${coSay(P, ways).map(t => `<li>${t}</li>`).join("")}</ul></div></div>
+    <div class="card"><h3>Contra las otras opciones</h3><div class="scroll" style="max-height:none;margin-top:8px"><table class="cotb"><thead><tr><th>Mismo dinero en</th><th>Terminó en</th><th>Al año</th><th>Peor caída</th></tr></thead><tbody>
+      ${sorted.map(w => `<tr><td style="white-space:normal${w === bot ? ";color:var(--ink-1);font-weight:600" : ""}"><i style="background:var(${w.w.c})"></i>${esc(w.w.long)}${w.since.slice(0, 7) > P.start.slice(0, 7) ? ` <small style="color:var(--ink-3)">desde ${w.since.slice(0, 4)}</small>` : ""}</td><td style="color:var(--ink-1);font-weight:600">${usdP(w.value)}</td><td>${pct(w.cagr)}</td><td>${pct(w.dd)}</td></tr>`).join("")}</tbody></table></div></div></div>
+  <div class="card mb"><h3>Ganancia por año</h3><div class="body"><div class="cobars" role="img" aria-label="${esc(P.years.map(y => `${y.name} ${usd0(y.usd)}`).join(", "))}">
+    ${P.years.map(y => { const h = Math.max(2, Math.abs(y.usd) / r * HB), up = y.usd >= 0; return `<div title="${esc(y.name)}: ${usd0(y.usd)} en ${y.n} trades"><i class="${up ? "" : "n"}" style="top:${up ? zero - h : zero}px;height:${h}px"></i><span style="top:${up ? zero - h - 18 : zero + h + 2}px">${usdK(y.usd)}</span><small>${P.years.length > 7 ? "’" + String(y.name).slice(2) : esc(y.name)}</small></div>`; }).join("")}</div>
+    <p class="foot">Trades cerrados en cada año. ${P.n} en total, ${pct(P.won, 0)} ganados.</p></div></div>
+  <div class="grid g-2 mb"><div class="card"><h3>De dónde sale la ganancia</h3><div class="body"><div class="coscen" style="margin:0;grid-template-columns:minmax(0,1fr)">${[...P.kinds].sort((a, b) => b.usd - a.usd).map(k => `<div><div class="n" style="color:var(--ink-1);font-weight:600">${esc(k.name[0].toUpperCase() + k.name.slice(1))}</div><div class="f ${cls(k.usd)}">${usd0(k.usd)}</div>
+      <div class="d">${k.n} trades · ${pct(k.won, 0)} ganados · ${usd0(k.avg)} cada uno<br>${CO_KIND[k.name.toLowerCase()] || ""}</div></div>`).join("")}</div></div></div>
+    <div class="card"><h3>Nombres que más dieron y quitaron</h3><div class="body">${P.names.map(n => { const w = Math.abs(n.usd) / nm * (neg ? 50 : 100); return `<div class="corow" title="${n.n} trades, ${pct(n.won, 0)} ganados"><b>${esc(n.name)}</b><span class="b"><i class="${n.usd < 0 ? "n" : ""}" style="left:${n.usd < 0 ? z - w : z}%;width:${w}%"></i></span><span class="u">${usd0(n.usd)}</span></div>`; }).join("")}</div></div></div>
+  <div class="card mb"><h3>Últimos trades de la prueba</h3>${P.open.length ? `<div class="scroll" style="max-height:none"><table class="cotb"><thead><tr><th>Abiertos</th><th class="hs">Tipo</th><th>Entró</th><th>Puso</th><th class="hs">Stop</th><th class="hs">Objetivo</th><th>Va en</th></tr></thead><tbody>${P.open.map(t => trade(t, 1)).join("")}</tbody></table></div>` : ""}
+      <div class="scroll" style="max-height:none"><table class="cotb"><thead><tr><th>Cerrados</th><th class="hs">Tipo</th><th>Entró</th><th class="hs">Salió</th><th class="hs">Por</th><th>Resultado</th></tr></thead><tbody>${P.last.map(t => trade(t)).join("")}</tbody></table></div></div>`;
+  coChart();
+}
+$("co-res").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.i != null) { PF.per = +b.dataset.i; coResult(); }
+  else if (b.dataset.l != null) { PF.log = b.dataset.l === "1"; coResult(); }
+  else if (b.dataset.k) { PF.show[b.dataset.k] = b.getAttribute("aria-pressed") !== "true"; coChart(); }
+});
+
+/* proyección: aporte mensual (menos la comisión de la tarjeta) creciendo a un % fijo al año */
+const CO = Object.assign({ m: 125, y: 20, r: 15, c: 0, g: 1000, inf: false }, (() => { try { return JSON.parse(localStorage.getItem("ghost.cosecha") || "{}"); } catch { return {}; } })());
+const coFee = () => PF.res?.fee ?? .0385;
+const coReal = (v, mo) => CO.inf ? v / 1.03 ** (mo / 12) : v;
+function coGrow(rate, months) { const g = (1 + rate / 100) ** (1 / 12), out = [CO.c]; let v = CO.c; for (let i = 1; i <= months; i++) { v = (v + CO.m * (1 - coFee())) * g; out.push(v); } return out; }
+function coProject() {
+  for (const k of ["m", "y", "r", "c", "g"]) $("co-" + k).value = CO[k];
+  $("co-m-v").textContent = usdP(CO.m); $("co-y-v").textContent = CO.y === 1 ? "1 año" : CO.y + " años"; $("co-r-v").textContent = CO.r + " %";
+  $("co-c-v").textContent = usdP(CO.c); $("co-g-v").textContent = usdP(CO.g); $("co-inf").checked = CO.inf;
+  const n = CO.y * 12, put = i => CO.c + CO.m * i, P0 = PF.res && coWays(PF.res.periods[0]), bot = P0?.[0], q = P0?.find(r => r.w.k === "QQQ");
+  const S3 = [{ t: "Mío", l: `Mi escenario, ${CO.r} %`, r: CO.r, c: "--s1", w: 3 }, { t: "Normal", l: "Normal, 10 %", r: 10, c: "--s3" }, { t: "Flojo", l: "Flojo, 6 %", r: 6, c: "--s4" }];
+  $("co-quick").innerHTML = [["Bolsa, largo plazo", 10], q && ["QQQ en la prueba", Math.round(q.cagr * 1000) / 10], bot && ["El bot en la prueba", Math.round(bot.cagr * 1000) / 10]].filter(x => x && isFinite(x[1]) && x[1] >= 0)
+    .map(([t, r]) => `<button type="button" data-r="${Math.min(35, r)}" aria-pressed="${CO.r === Math.min(35, r)}">${t}: ${r} %</button>`).join("");
+  const box = $("co-proj"); if (!box.classList.contains("coplot")) box.className = "coplot";
+  const ser = S3.map(s => ({ ...s, v: coGrow(s.r, n).map(coReal) })), st = CO.y <= 6 ? 1 : CO.y <= 15 ? 3 : 5;
+  coPlot(box, { n: n + 1, series: [...ser, { n: "Lo que pones", c: "--ink-3", dash: 1, w: 1.5, v: Array.from({ length: n + 1 }, (_, i) => coReal(put(i), i)) }],
+    xt: i => i < 12 ? `Mes ${i}` : `Año ${Math.floor(i / 12)}${i % 12 ? `, mes ${i % 12}` : ""}`,
+    xl: () => Array.from({ length: Math.floor(CO.y / st) + 1 }, (_, i) => [i * st * 12, i ? `año ${i * st}` : "hoy"]) });
+  const dd = bot?.dd ?? -.35;
+  $("co-scen").innerHTML = ser.map(s => { const v = s.v.at(-1); return `<div style="--c:var(${s.c})"><div class="n"><i></i>${s.l}</div><div class="f">${usdP(v)}</div><div class="d">Pusiste ${usdP(coReal(put(n), n))}<br>Tras una caída de ${pct(Math.abs(dd), 0)}: ${usdP(v * (1 + dd))}</div></div>`; }).join("");
+  $("co-pnote").innerHTML = `Son cuentas con un % fijo, no un pronóstico: la bolsa sube y baja, y hay años en rojo. Ya descuenta la comisión de ${num(coFee() * 100)} % por depósito.`
+    + (CO.r > 20 ? ` <b style="color:var(--ink-1)">Sostener ${CO.r} % al año durante ${CO.y} años es muy raro; no planees tu vida con ese número.</b>` : "");
+  const need = CO.g * 12 / .04;
+  $("co-need").innerHTML = `Para sacar ${usdP(CO.g)} al mes necesitas cerca de <b>${usdP(need)}</b>.`;
+  $("co-when").innerHTML = S3.map(s => { const v = coGrow(s.r, 720), i = v.findIndex((x, k) => coReal(x, k) >= need), y = Math.floor(i / 12), m = i % 12;
+    return `<div style="--c:var(${s.c})"><div class="n"><i></i>${s.l}</div><div class="f">${i < 0 ? "Más de 60 años" : i === 0 ? "Ya" : [y && (y === 1 ? "1 año" : y + " años"), m && y < 10 && (m === 1 ? "1 mes" : m + " meses")].filter(Boolean).join(" y ")}</div><div class="d">poniendo ${usdP(CO.m)} al mes</div></div>`; }).join("");
+}
+function coSave() { try { localStorage.setItem("ghost.cosecha", JSON.stringify(CO)); } catch {} coProject(); }
+for (const k of ["m", "y", "r", "c", "g"]) $("co-" + k).oninput = e => { CO[k] = Number(e.target.value); coSave(); };
+$("co-inf").onchange = e => { CO.inf = e.target.checked; coSave(); };
+$("co-quick").onclick = e => { const b = e.target.closest("button[data-r]"); if (b) { CO.r = Number(b.dataset.r); coSave(); } };
+let coW = 0;
+addEventListener("resize", () => { if (S.view !== "cosecha" || innerWidth === coW) return; coW = innerWidth; if (PF.res) coChart(); coProject(); });
+
+async function coLoad() {
+  try { PF.res = (await api("/api/portafolio/result")).result; }
+  catch (e) { $("co-res").innerHTML = `<div class="card mb"><div class="empty">No pude leer la prueba: ${esc(e.message)}</div></div>`; coProject(); return; }
+  coResult(); coProject();
+}
+function renderCosecha() {                    // the 5 s refresh must not redraw it under the finger
+  if (S.view !== PF.seen) { PF.seen = S.view; coLoad(); pfPoll(); }
+}
 async function pfPoll() {
+  clearTimeout(PF.timer);
   try {
-    const st = await api("/api/portafolio/status");
-    $("pf-state").textContent = { idle: "sin correr", running: "corriendo…", done: "listo", failed: "falló" }[st.state] || st.state;
+    const st = await api("/api/portafolio/status"), was = PF.state;
+    PF.state = st.state;
+    $("pf-state").textContent = { idle: "sin correr", running: `corriendo… ${st.elapsed != null ? Math.floor(st.elapsed / 60) + " min" : ""}`, done: "lista", failed: "falló: mira el informe" }[st.state] || st.state;
     $("pf-go").disabled = st.state === "running";
     if (st.text) { $("pf-wrap").hidden = false; $("pf-out").textContent = st.text; }
-    clearTimeout(PF.timer);
+    if (st.state === "failed") $("pf-wrap").open = true;
+    if (was === "running" && st.state === "done") coLoad();
     if (st.state === "running") PF.timer = setTimeout(pfPoll, 4000);
-  } catch (e) { $("pf-state").textContent = "⚠ " + e.message; }
+  } catch (e) { $("pf-state").textContent = "⚠ " + e.message; if (PF.state === "running") PF.timer = setTimeout(pfPoll, 8000); }
 }
 $("pf-go").onclick = async () => {
   try {
     const q = new URLSearchParams({ aporte: $("pf-aporte").value || "125", cortos: $("pf-cortos").checked,
       comparar: $("pf-comparar").value || "" });
     await api("/api/portafolio/run?" + q, { method: "POST" });
-    $("pf-wrap").hidden = false; $("pf-out").textContent = "Corriendo… la primera vez baja los precios de ~130 nombres (1–3 min).";
     pfPoll();
   } catch (e) { $("pf-state").textContent = "⚠ " + e.message; }
 };
@@ -2458,7 +2694,7 @@ function btEquitySvg(eq, note = "costos incluidos", pv = 1) {
 }
 
 function renderBacktest() {
-  if (!BT.init) { btInit().then(renderBacktest); labPoll(); pfPoll(); return; }
+  if (!BT.init) { btInit().then(renderBacktest); labPoll(); return; }
   const st = BT.status || { state: "idle" };
   const running = st.state === "running";
   $("bt-state").textContent = { idle: "listo", running: "corriendo", done: "terminado", failed: "falló" }[st.state] || st.state;
@@ -3667,12 +3903,14 @@ function paintSidebar() {
 
 /* ═══════════════════════════ ciclo ═══════════════════════════ */
 function renderAll() {
+  if (S.view !== "cosecha") PF.seen = null;
   paintHeader(); paintTitle(); paintSidebar();
   if (S.view === "panel") { renderJournal(); renderChart(); renderNow(); }
   else if (S.view === "bots") renderBots();
   else if (S.view === "history") renderHistory();
   else if (S.view === "backtest") renderBacktest();
   else if (S.view === "system") renderSystem();
+  else if (S.view === "cosecha") renderCosecha();
   else if (S.view === "practice") prInit();
 }
 let busy = false;

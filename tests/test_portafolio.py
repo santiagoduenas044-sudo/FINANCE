@@ -143,3 +143,12 @@ def test_yearly_return_agrees_with_the_profit():
     for r in pf.run_all(_data(), "2019-01-01", None, 125.0, 0.0, "QQQ", fee=0.0385):
         s = pf.stats(r)
         assert (s["cagr"] > 0) == (s["profit"] > 0), r.name       # never a gain shown as a loss
+
+
+def test_the_same_list_without_rules_buys_equal_parts():
+    data = _data()
+    r = pf.buy_the_list(data, ["NVDA", "MSFT"], "2019-01-01", None, 100.0, 0.0)
+    q = {t: pf.simulate({**data, "QQQ": data[t]}, "2019-01-01", None, 50.0, 1.0, "QQQ",
+                        opportunities=False).days[-1][1] for t in ("NVDA", "MSFT")}
+    assert abs(r.days[-1][1] - sum(q.values())) < 1e-6
+    assert r.days[-1][2] == 100.0 * len({(d.year, d.month) for d, *_ in r.days})

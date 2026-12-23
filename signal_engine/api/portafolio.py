@@ -1,4 +1,4 @@
-"""COSECHA (the monthly portfolio) launched from the dashboard (Backtest view).
+"""COSECHA (the monthly portfolio) launched from the dashboard (Cosecha page).
 
 Runs scripts/portafolio.py as a separate low-priority process and keeps its
 printed report in data_store/portafolio/<time>.txt, so the phone can start it
@@ -6,6 +6,7 @@ and read the result without a Terminal. It only reads prices: never an order.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -51,6 +52,7 @@ class PortfolioManager:
         self.dir.mkdir(parents=True, exist_ok=True)
         run_id = time.strftime("%Y%m%d-%H%M%S")
         cmd = [self.python, "scripts/portafolio.py", "--aporte", f"{aporte:g}", "--desde", desde]
+        cmd += ["--json-out", str(self.dir / f"{run_id}.json")]
         if cortos:
             cmd.append("--cortos")
         if comparar:
@@ -65,6 +67,15 @@ class PortfolioManager:
         self.current = {"id": run_id, "aporte": aporte, "cortos": cortos, "comparar": comparar,
                         "desde": desde, "started": time.time()}
         return self.status()
+
+    def result(self) -> dict | None:
+        """The newest finished run, as data (curves, kinds, years, names)."""
+        for f in sorted(self.dir.glob("*.json"), reverse=True) if self.dir.exists() else []:
+            try:
+                return {"id": f.stem, **json.loads(f.read_text())}
+            except (OSError, ValueError):
+                continue
+        return None
 
     def status(self) -> dict:
         cur = self.current
