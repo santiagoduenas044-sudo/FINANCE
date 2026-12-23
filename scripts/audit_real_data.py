@@ -63,6 +63,18 @@ COST_POINTS = {"NQ": 0.75, "ES": 0.6}
 # Trading micros instead (MNQ/MES): ~$1.50 round-trip commission+fees per
 # contract is 0.75 pt on MNQ ($2/pt), 0.3 pt on MES ($5/pt), + 1 tick each side.
 COST_POINTS_MICRO = {"NQ": 1.25, "ES": 0.8}
+TICK = 0.25               # the slippage inside the costs above, per side
+# 2 (24-dic-2026): the replay goes on to the real 16:55 close (it stopped at
+# 16:00), slippage is charged once (it was twice) and the "what if" tables use
+# the live bot's exact rules. Runs saved without it are not comparable.
+ENGINE = 2
+
+
+def round_trip_cost(cfg, symbol: str) -> float:
+    """Points per trade still to charge: commission, plus the slippage only
+    when the paper tracker does not already fill market orders worse."""
+    cost = (COST_POINTS_MICRO if cfg.ghost.trade_micro else COST_POINTS)[symbol]
+    return round(cost - 2 * TICK, 4) if cfg.ghost.slippage_points else cost
 HISTORY_DAYS = 5          # 5m execution; a 1m execution needs only 2 (see replay)
 
 
@@ -117,9 +129,37 @@ def _progress(path: str | None, **fields) -> None:
         pass
 
 
+class DatedCsv(CsvProvider):
+    """The CSV cut to the days a run needs: 16 years of minutes take minutes to
+    read and gigabytes to hold. Uses the dashboard's Parquet copy if it is there."""
+
+    def __init__(self, root, start: str | None = None, end: str | None = None):
+        super().__init__(root)
+        self.lo = pd.Timestamp(start) - pd.Timedelta(days=12) if start else None
+        self.hi = pd.Timestamp(end) + pd.Timedelta(days=4) if end else None
+
+    def get_raw_bars(self, symbol, timeframe, contract=None):
+        csv = self._path(symbol, contract, timeframe)
+        pq = csv.with_suffix(".parquet")
+        if (self.lo is not None or self.hi is not None) and pq.exists() \
+                and pq.stat().st_mtime >= csv.stat().st_mtime:
+            cut = [("datetime", ">=", self.lo)] if self.lo is not None else []
+            cut += [("datetime", "<", self.hi)] if self.hi is not None else []
+            df = pd.read_parquet(pq, filters=cut)
+            df.index.name = "raw_ts"
+            return df[["open", "high", "low", "close", "volume"]]
+        df = super().get_raw_bars(symbol, timeframe, contract)
+        return df.loc[self.lo:self.hi]
+
+
 def replay(symbol: str, provider: CsvProvider, contract: str, strategy: str | None,
            start: str | None = None, end: str | None = None,
-           progress_file: str | None = None, overrides: dict | None = None):
+           progress_file: str | None = None, overrides: dict | None = None,
+           every_minute: bool = False):
+    """Every minute of the period through the live bot's own cycle. A zone set
+    up decides only when one of its candles (15 min / 1 h) closes, so between
+    closes just the open trade is updated: same trades, many times faster
+    (`every_minute=True` = the slow way, to check it)."""
     cfg = EngineConfig.load(strategy=strategy, overrides=overrides)
     reg = ContractRegistry.load()
     de = DataEngine(cfg, reg)
@@ -164,22 +204,50 @@ def replay(symbol: str, provider: CsvProvider, contract: str, strategy: str | No
     rt.setup_engine.detect, rt.ghost.evaluate = detect_hook, eval_hook
 
     start_at = exec_bars.index[0] + pd.Timedelta(days=history_days)
-    # RTH bars only (the 16:00-labeled bar is RTH by its open instant, and is
-    # where the EOD close fires); GHOST never enters outside RTH anyway.
+    # The day session AND the minutes until the bot's own flat (16:55), as the
+    # live bot; a set up that trades at night gets every minute.
     tz = exec_bars.index.tz
     if start:
         start_at = max(start_at, pd.Timestamp(start, tz=tz))
     stop_at = pd.Timestamp(end, tz=tz) + pd.Timedelta(days=1) if end else None
-    keep = (exec_bars.index >= start_at) & (exec_bars[SESSION] == "RTH")
+    g = cfg.ghost
+    hhmm = exec_bars.index.strftime("%H:%M")
+    keep = np.asarray(exec_bars.index >= start_at)
+    if "ETH" not in (g.valid_sessions or []):
+        flat = g.eod_close_time if g.eod_close_enabled and g.eod_close_time else "16:01"
+        keep &= np.asarray((exec_bars[SESSION] == "RTH") | ((hhmm >= "16:00") & (hhmm <= flat)))
     if stop_at is not None:
-        keep &= exec_bars.index < stop_at
+        keep &= np.asarray(exec_bars.index < stop_at)
     steps = exec_bars.index[keep]
     t0 = time.time()
     _progress(progress_file, stage="replay", pct=0.0, at=None, elapsed=0)
+    zr = cfg.setups.zone_retrace
+    others = any(getattr(getattr(cfg.setups, n, None), "enabled", False)
+                 for n in ("orb", "liquidity_sweep", "vwap_reclaim"))
+    closes = tf_all[zr.timeframe].index if zr.enabled and not others and not every_minute \
+        and zr.timeframe in tf_all and zr.timeframe != roles.execution else None
+    arr = _Arrays(exec_bars)
+    at = exec_bars.index.get_indexer(steps)
+    seen_close, live_signal = None, True
     for i, N in enumerate(steps):
-        lo = N - pd.Timedelta(days=history_days)
-        window = {tf: tf_all[tf].loc[lo:N] for tf in tfs}
-        rt.run_cycle(symbol, tf_bars=window)
+        if closes is not None:
+            last = int(closes.searchsorted(N, side="right"))
+            decide = last != seen_close or live_signal
+        if closes is None or decide:
+            lo = N - pd.Timedelta(days=history_days)
+            judged = len(decisions)
+            rt.run_cycle(symbol, tf_bars={tf: tf_all[tf].loc[lo:N] for tf in tfs})
+            if closes is not None:
+                # A reaction stays valid until the next candle closes, but each
+                # signal is judged only once (then it is a duplicate): keep
+                # looking every minute only while one was not judged yet.
+                states = (rt.setup_engine.zone_detector()._last or (None, []))[1]
+                ways = {st.zone.direction for st in states
+                        if st.state == "CONFIRMED" and st.at == closes[last - 1]} if last else set()
+                done = sum(1 for d in decisions[judged:] if d.signal is not None)
+                seen_close, live_signal = last, done < len(ways)
+        elif tracker.open_trades:
+            _update_open(tracker, symbol, g, arr, at[i])
         if i % max(1, len(steps) // 10) == 0:
             print(f"  replay {i / len(steps):4.0%}  {N:%Y-%m-%d %H:%M}  "
                   f"({time.time() - t0:.0f}s)", file=sys.stderr, flush=True)
@@ -268,8 +336,7 @@ def _runner(s, cfg, arr) -> float | None:
     r = abs(mid - s.stop)
     far = mid + 20 * r if s.direction.value == "LONG" else mid - 20 * r
     tps = {"tp1": s.take_profits[0], "final": s.take_profits[-1], "far": far}
-    flat = dict(partial_at_tp1=0.0, breakeven_after_tp1=False, be_trigger_r=None,
-                trail_start_r=None, be_at_progress=None)
+    flat = _FLAT
     total = 0.0
     for w, which, pol in RUNNER_LEGS:
         t = _simulate(replace(s, take_profits=[tps[which]]), cfg, arr, {**flat, **pol})
@@ -301,18 +368,31 @@ def _with_targets(s, rs: list):
 
 
 def _tracker(cfg, policy: dict) -> PaperTradeTracker:
-    g = cfg.ghost
-    base = dict(breakeven_after_tp1=g.breakeven_after_tp1,
-                partial_at_tp1=whole_contract_partial(g.partial_at_tp1, g.contracts),
-                be_trigger_r=g.be_trigger_r, be_offset_points=g.be_offset_points,
-                trail_start_r=g.trail_start_r, trail_distance_r=g.trail_distance_r,
-                be_at_progress=g.be_at_progress)
-    return PaperTradeTracker(**{**base, **policy})
+    """The live bot's tracker (slippage, gaps, partial, time exit...) with only
+    the rules of `policy` changed."""
+    tr = PaperTradeTracker.from_config(cfg.ghost)
+    for k, v in policy.items():
+        if not hasattr(tr, k):
+            raise AttributeError(k)
+        setattr(tr, k, v)
+    return tr
+
+
+def _update_open(tr, symbol: str, g, arr: "_Arrays", i: int) -> None:
+    """One minute of an open trade, exactly as BotRuntime._run_ghost does it."""
+    ts = arr.index[i]
+    tr.update_symbol(symbol, {"open": arr.o[i], "high": arr.h[i], "low": arr.l[i],
+                              "close": arr.c[i]}, ts)
+    oldest = min((t.opened_at for t in tr.open_trades
+                  if t.is_open and t.instrument == symbol), default=None)
+    if g.eod_close_enabled and eod_due(arr.session[i], ts, g.eod_close_time, opened_at=oldest):
+        tr.close_symbol_eod(symbol, float(arr.c[i]), ts)
 
 
 class _Arrays:
     def __init__(self, bars):
         self.index = bars.index
+        self.o = bars["open"].to_numpy(float)
         self.h = bars["high"].to_numpy(float)
         self.l = bars["low"].to_numpy(float)
         self.c = bars["close"].to_numpy(float)
@@ -320,6 +400,7 @@ class _Arrays:
         # CME trading day of each bar (the 18:00 ET open counts as the next day)
         ny = self.index.tz_convert("America/New_York").tz_localize(None) \
             if self.index.tz is not None else self.index
+        self.minute = np.asarray(ny.hour * 60 + ny.minute)
         self.day = ((ny + pd.Timedelta(hours=6)).normalize()
                     .to_numpy().astype("datetime64[D]").astype(np.int64))
 
@@ -380,10 +461,50 @@ def _features(s, d, arr: _Arrays, risk: float) -> dict:
 
 
 _FLAT = dict(partial_at_tp1=0.0, breakeven_after_tp1=False, be_trigger_r=None,
-             trail_start_r=None, be_at_progress=None)
+             trail_start_r=None, be_at_progress=None, partial_at_progress=None,
+             lock_steps=[], time_exit_minutes=None)
 
 
-def _simulate(s, cfg, arr: _Arrays, policy: dict):
+def _events(tr, t, g, arr: _Arrays, i0: int):
+    """The minutes of an open trade when something can happen: a new best
+    price (targets, stop moves), a touch of its stop, the time exit, the flat
+    and the first minute of another day. The others change nothing."""
+    end = int(np.searchsorted(arr.day, arr.day[max(i0 - 1, 0)], side="right"))   # next day's 1st bar
+    if g.eod_close_enabled and i0 < end:
+        h, m = map(int, (g.eod_close_time or "16:00").split(":"))
+        out = np.flatnonzero((arr.session[i0:end] != "RTH") & (arr.minute[i0:end] >= h * 60 + m)
+                             & (arr.minute[i0:end] < 18 * 60))
+        if g.eod_close_time is None:
+            out = np.flatnonzero(arr.session[i0:end] != "RTH")
+        if len(out):
+            end = i0 + int(out[0])
+    last = min(end, len(arr.index) - 1)
+    timer = None
+    if tr.time_exit_minutes:
+        timer = int(arr.index.searchsorted(t.opened_at + pd.Timedelta(minutes=tr.time_exit_minutes)))
+    long = t.is_long
+    fav = (arr.h[i0:last + 1] - t.entry) if long else (t.entry - arr.l[i0:last + 1])
+    adv = arr.l[i0:last + 1] if long else arr.h[i0:last + 1]
+    i = i0
+    while i <= last and t.is_open:
+        guard = t.stop
+        if t.invalidation_price:
+            guard = max(guard, t.invalidation_price) if long else min(guard, t.invalidation_price)
+        a = i - i0
+        hit = (fav[a:] > t.mfe_points) | ((adv[a:] <= guard) if long else (adv[a:] >= guard))
+        k = int(hit.argmax()) if hit.any() else last - i
+        k = min(k, last - i)
+        if timer is not None and i <= timer < i + k:
+            k = timer - i
+        i += k
+        yield i
+        i += 1
+    while i < len(arr.index) and t.is_open:         # never expected: minute by minute
+        yield i
+        i += 1
+
+
+def _simulate(s, cfg, arr: _Arrays, policy: dict, every_minute: bool = False):
     """One signal on its own, from the bar after the signal to its close
     (same end-of-day rule as the bot). None if the data ends first."""
     tr = _tracker(cfg, policy)
@@ -394,12 +515,11 @@ def _simulate(s, cfg, arr: _Arrays, policy: dict):
     if t is None:
         return None
     g = cfg.ghost
-    for i in range(arr.index.searchsorted(s.timestamp, side="right"), len(arr.index)):
-        ts = arr.index[i]
-        tr.update_on_bar(t, {"high": arr.h[i], "low": arr.l[i], "close": arr.c[i]}, ts)
-        if t.is_open and g.eod_close_enabled and eod_due(arr.session[i], ts, g.eod_close_time,
-                                                         opened_at=t.opened_at):
-            tr.close_symbol_eod(s.instrument, float(arr.c[i]), ts)
+    i0 = int(arr.index.searchsorted(s.timestamp, side="right"))
+    for i in (range(i0, len(arr.index)) if every_minute else _events(tr, t, g, arr, i0)):
+        if i > i0:
+            t.last_bar_time = arr.index[i - 1]       # the minutes in between were seen too
+        _update_open(tr, s.instrument, g, arr, i)
         if not t.is_open:
             return t
     return None
@@ -435,7 +555,7 @@ def shadow(cfg, de, exec_bars, decisions):
                 if callable(pol):
                     pol = pol(s)
                 if pol:                     # each variant measures only its own rule
-                    pol = {"be_at_progress": None, **pol}
+                    pol = {"be_at_progress": None, "be_trigger_r": None, **pol}
                 v = _simulate(s, cfg, arr, pol) if pol else t
                 if v is not None:
                     row["policy_pnl"][name] = v.pnl_points
@@ -614,7 +734,7 @@ def summary(symbol, cfg, strategy, contract, steps, tracker, candidates, decisio
         by_hour[x["hour"]].append(x)
     approved = [x for x in shadow_rows if x["approved"]]
     return {
-        "meta": {"symbol": symbol, "strategy": strategy, "data": contract,
+        "meta": {"engine": ENGINE, "symbol": symbol, "strategy": strategy, "data": contract,
                  "start": steps[0].strftime("%Y-%m-%d") if len(steps) else None,
                  "end": steps[-1].strftime("%Y-%m-%d") if len(steps) else None,
                  "sessions": len({ts.date() for ts in steps}), "cost_points": cost,
@@ -687,10 +807,9 @@ def main() -> None:
         print(f"Descargando {a.days} días de {TICKERS[a.symbol]} a 1 minuto...", file=sys.stderr)
         print(f"  guardado en {download(a.symbol, a.days).relative_to(ROOT)}", file=sys.stderr)
     cfg, de, exec_bars, steps, tracker, cands, decisions, ideas = replay(
-        a.symbol, CsvProvider(root), a.contract, strategy, a.start, a.end, a.progress_file,
+        a.symbol, DatedCsv(root, a.start, a.end), a.contract, strategy, a.start, a.end, a.progress_file,
         overrides)
-    cost = a.cost_points if a.cost_points is not None else \
-        (COST_POINTS_MICRO if cfg.ghost.trade_micro else COST_POINTS)[a.symbol]
+    cost = a.cost_points if a.cost_points is not None else round_trip_cost(cfg, a.symbol)
     _progress(a.progress_file, stage="shadow", pct=1.0)
     rows = shadow(cfg, de, exec_bars, decisions)
     report(a.symbol, cfg, exec_bars, steps, tracker, cands, decisions, rows, cost, ideas,

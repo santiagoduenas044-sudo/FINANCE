@@ -67,7 +67,7 @@ def test_backtest_of_one_set_up_uses_its_own_rules(tmp_path):
                                                 "start": "2026-06-10", "end": "2026-06-10",
                                                 "setup": 20})
     assert r.status_code == 200 and r.json()["strategy"] == "Set up 20 · FVG 15 TIEMPO"
-    assert "--setup" in mgr.proc.args and "20" in mgr.proc.args
+    assert "--setup" in mgr.jobs[0]["proc"].args and "20" in mgr.jobs[0]["proc"].args
     deadline = time.time() + 240
     while mgr.running() and time.time() < deadline:
         time.sleep(1)
@@ -87,7 +87,7 @@ def test_set_up_rules_reach_the_replay():
     assert audit.setup_spec(1)["overrides"] is None
 
 
-def test_all_set_ups_run_one_after_the_other(tmp_path):
+def test_all_set_ups_run_a_few_at_a_time(tmp_path):
     client, mgr = _app(tmp_path)
     sus = client.get("/api/backtest/options").json()["setups"]
     assert any(s["label"] == "Set up 22 · FVG 15 2.0" for s in sus)
@@ -97,7 +97,8 @@ def test_all_set_ups_run_one_after_the_other(tmp_path):
     assert r.status_code == 200
     st = r.json()
     assert st["state"] == "running" and st["queue_total"] == len(sus)
-    # never two at a time: a second run is refused while the queue goes on
+    assert 1 <= len(st["active"]) <= mgr.slots()
+    # another run is refused while the queue goes on
     again = client.post("/api/backtest/run", json={"symbol": "ES", "data": "SAMPLE",
                                                     "start": "2026-06-10", "end": "2026-06-10",
                                                     "setup": 1})
@@ -106,6 +107,12 @@ def test_all_set_ups_run_one_after_the_other(tmp_path):
     while (mgr.running() or mgr.queue) and time.time() < deadline:
         time.sleep(1)
     st = client.get("/api/backtest/status").json()
-    assert st["state"] == "done" and st["queue_done"] == len(sus), st
+    assert st["state"] == "done" and st["queue_done"] == len(sus) and not st["queue_failed"], st
     names = {r["meta"]["strategy"] for r in client.get("/api/backtest/runs").json()["runs"]}
     assert names == {s["label"] for s in sus}
+    # the Funding tab reads those same runs
+    fo = client.get("/api/fondeo?cuenta=50K").json()
+    assert fo["target"] == 3000 and not fo["old"]
+    assert fo["days"] == 30 and fo["discount"] == 90
+    assert all(r["best"]["contracts"] >= 1 and 0 <= r["best"]["pass_rate"] <= 1 for r in fo["rows"])
+    assert client.get("/api/fondeo?cuenta=9K").status_code == 400

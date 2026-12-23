@@ -290,7 +290,7 @@ svg.chart .grid { stroke: var(--line); stroke-width: 1; }
 .panel { overflow: hidden; }
 .ph { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
 .ph h2 { margin: 0; font-size: 15px; letter-spacing: -.01em; color: var(--ink-1); font-weight: 600; }
-.ph .gap { flex: 1; }
+.ph { flex-wrap: wrap; } .ph .gap { flex: 1; }
 .pb { padding: 16px 18px; } .pb.tight { padding: 0; }
 .pill { display: inline-flex; gap: 6px; align-items: baseline; font-size: 12px; color: var(--ink-2); padding: 4px 10px;
   border-radius: 999px; background: var(--panel-2); }
@@ -770,6 +770,7 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
 .cmp td.nm { color: var(--ink-1); font-weight: 600; } .cmp td.nm small { display: block; color: var(--ink-3); font-weight: 400; font-size: 12px; }
 .cmp tr.grp td { text-align: left; background: var(--panel-2); color: var(--ink-2); font-size: 12.5px; padding: 9px 14px; }
 .cmp tr.grp b { color: var(--ink-1); font-weight: 600; }
+.cmp tr.old td { opacity: .55; }
 .cmp .net { font-weight: 600; font-variant-numeric: tabular-nums; }
 .cmp .bar { display: block; height: 3px; border-radius: 2px; margin: 5px 0 0 auto; }
 .cmp tr.grp td, .cmp td.nm { white-space: normal; }
@@ -1017,7 +1018,7 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
 
     <!-- ═════════ 3 · BACKTEST ═════════ -->
     <section class="view" id="v-backtest">
-      <div class="subt" data-g="bt"><button type="button" data-p="res">Resultados</button><button type="button" data-p="new">Nueva prueba<span class="run" id="bt-run" hidden></span></button><button type="button" data-p="pf">Portafolio</button><button type="button" data-p="lab">Laboratorio</button></div>
+      <div class="subt" data-g="bt"><button type="button" data-p="res">Resultados</button><button type="button" data-p="new">Nueva prueba<span class="run" id="bt-run" hidden></span></button><button type="button" data-p="fo">Fondeo</button><button type="button" data-p="pf">Portafolio</button><button type="button" data-p="lab">Laboratorio</button></div>
       <div data-pane="bt:new" class="panel mb">
         <div class="ph"><h2>Nueva prueba</h2><div class="gap"></div>
           <span class="pill"><span class="k">estado</span><span class="v" id="bt-state">—</span></span></div>
@@ -1064,6 +1065,20 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
           retrocesos (y cortos si lo marcas) en ETFs y en las acciones de tu lista, depositando con tarjeta (3.85 %) cuando hay
           oportunidad. Lo compara contra comprar QQQ o VOO cada mes, y contra los ETFs que escribas. Solo papel.</p>
         <div class="pb" id="pf-wrap" hidden><pre class="report" id="pf-out"></pre></div>
+      </div>
+      <div data-pane="bt:fo">
+        <div class="panel mb"><div class="ph"><h2>¿Pasaría una cuenta de Apex?</h2><div class="gap"></div>
+          <div class="seg" id="fo-acc" role="group" aria-label="Tamaño de la cuenta"></div></div>
+          <p class="foot" id="fo-rule" style="padding:0 18px;margin:14px 0"></p>
+          <div class="btform" style="padding:0 18px 16px;align-items:center">
+            <label>Precio de lista $<input type="number" id="fo-price" min="0" inputmode="decimal" style="width:104px"></label>
+            <label>Descuento %<input type="number" id="fo-off" min="0" max="100" inputmode="decimal" style="width:90px"></label>
+            <label>Activación $<input type="number" id="fo-act" min="0" inputmode="decimal" style="width:96px"></label>
+            <span class="foot" style="margin:14px 0 0">Pagas <b id="fo-pay" style="color:var(--ink-1);font-size:16px">—</b> por intento</span></div>
+          <div class="pb tight scroll" id="fo-table" style="max-height:none"></div>
+          <p class="foot" style="padding:0 18px 16px"><b>Pasan:</b> de cada 100 evaluaciones, una comprada cada día del backtest. <b>Gasto:</b> lo que pagarías en promedio por cada cuenta aprobada, contando las que no pasan y la activación.
+            En la realidad pasan <b>menos</b>: no se mira el peor momento de un trade abierto ni las reglas de consistencia. Los precios salen de reseñas que no coinciden: cámbialos por los que veas en Apex.
+            <b>Apex no permite bots automáticos en cuentas aprobadas</b>: tendrías que poner tú las órdenes.</p></div>
       </div>
       <div data-pane="bt:res">
       <div class="panel mb"><div class="ph"><h2>Compara tus pruebas</h2><div class="gap"></div><span class="foot" style="margin:0" id="bt-cnt"></span></div>
@@ -2206,13 +2221,13 @@ async function btInit() {
   $("bt-data").innerHTML = ds.length ? ds.map(d => `<option value="${esc(btKey(d))}">${esc(d.symbol)} · ${esc(d.data)}
     (${esc(d.first)} → ${esc(d.last)})</option>`).join("") : `<option value="">sin datos descargados</option>`;
   const sus = BT.opts.setups || [];
-  $("bt-strategy").innerHTML = (sus.length > 1 ? `<option value="setup:todos">Todos los set ups (uno tras otro)</option>` : "")
+  $("bt-strategy").innerHTML = (sus.length > 1 ? `<option value="setup:todos">Todos los set ups</option>` : "")
     + sus.map(s => `<option value="setup:${s.setup}">${esc(s.label)}</option>`).join("")
     + `<optgroup label="Estrategias sueltas">` + BT.opts.strategies.map(s => `<option>${esc(s)}</option>`).join("") + `</optgroup>`;
   const info = () => { const v = $("bt-strategy").value;
     const su = sus.find(s => "setup:" + s.setup === v);
     const i = v === "setup:todos" ? { title: "Todos los set ups", text: "Corre " + sus.map(s => s.label.split(" · ")[0]).join(", ")
-        + " uno tras otro, solos. Cada resultado queda guardado aparte en Resultados. El récord real no se toca." } : su ? { title: su.label, text: (su.about || "") + " Con sus propias reglas; el récord real no se toca." }
+        + ", varios a la vez. Cada resultado queda guardado aparte en Resultados. El récord real no se toca." } : su ? { title: su.label, text: (su.about || "") + " Con sus propias reglas; el récord real no se toca." }
       : (BT.opts.strategy_info || {})[v];
     $("bt-info").innerHTML = i ? `<b>${esc(i.title)}</b><br>${esc(i.text)}` : ""; };
   $("bt-strategy").onchange = info; info();
@@ -2238,7 +2253,7 @@ function btEstimate() {
   if (!(a <= b)) { $("bt-note").textContent = "Revisa las fechas."; return; }
   let days = 0;
   for (let d = new Date(a); d <= b; d.setUTCDate(d.getUTCDate() + 1)) if (d.getUTCDay() % 6) days++;
-  const mins = Math.max(1, Math.round(days * 390 * 0.012 / 60 + 2));
+  const mins = Math.max(1, Math.round(days * 0.3 / 60 + 1));
   if (BT.status?.state !== "running")
     $("bt-note").textContent = `${days} sesiones · tiempo estimado ≈ ${mins < 60 ? mins + " min" : (mins / 60).toFixed(1) + " h"}`
       + " (en la Mac; el bot en vivo sigue funcionando).";
@@ -2338,26 +2353,57 @@ $("bt-compare").addEventListener("click", e => {
   const h = e.target.closest("button[data-k]"); if (h) { BT.sort = h.dataset.k; renderCompare(); return; }
   const r = e.target.closest("tr[data-run]"); if (r) btSelect(r.dataset.run).then(() => $("bt-title").scrollIntoView({ behavior: "smooth", block: "center" }));
 });
+// Fondeo: how many evaluations each set up would pass
+const FO = { acc: "50K", busy: false };
+async function foLoad(acc = FO.acc) {
+  if (FO.busy) return; FO.busy = true; FO.acc = acc;
+  if (!FO.d) $("fo-table").innerHTML = `<div class="empty">Calculando con tus backtests…</div>`;
+  try { FO.d = await api("/api/fondeo?cuenta=" + acc); paintFondeo(); } catch (e) { $("fo-table").innerHTML = `<div class="empty">No se pudo calcular: ${esc(e.message)}</div>`; }
+  FO.busy = false;
+}
+const foKeep = (k, d) => { try { const v = JSON.parse(localStorage.getItem("ghost.fondeo") || "{}")[k]; return v ?? d; } catch { return d; } };
+function foSave(k, v) { try { const o = JSON.parse(localStorage.getItem("ghost.fondeo") || "{}"); o[k] = v; localStorage.setItem("ghost.fondeo", JSON.stringify(o)); } catch {} }
+function paintFondeo() {
+  const d = FO.d, f = v => "$" + Math.round(v).toLocaleString("en-US");
+  $("fo-acc").innerHTML = d.accounts.map(a => `<button type="button" data-a="${a}" aria-pressed="${a === d.cuenta}">${a}</button>`).join("");
+  $("fo-rule").innerHTML = `Apex ${esc(d.cuenta)}, plan EOD: llegar a <b>+${f(d.target)}</b> en <b>${d.days} días</b> sin caer <b>${f(d.limit)}</b> desde el mejor cierre del día. Apostando grande al azar pasan unas <b>${Math.round(d.luck * 100)} de 100</b>, así que pasar no prueba que el bot sirva; aquí el tamaño se limita a uno que la cuenta aguante.`
+    + (d.old ? ` <span class="neg">Sale de pruebas viejas: repítelas para un resultado correcto.</span>` : "");
+  const F = { price: "fo-price", off: "fo-off", act: "fo-act" }, def = { price: d.price, off: d.discount, act: d.activation };
+  const val = k => { const v = Number(foKeep(`${d.cuenta}.${k}`, def[k])); return isFinite(v) && v >= 0 ? v : def[k]; };
+  for (const k in F) if (document.activeElement !== $(F[k])) $(F[k]).value = val(k);
+  const pay = val("price") * (1 - Math.min(100, val("off")) / 100), act = val("act");
+  $("fo-pay").textContent = f(pay);
+  if (!d.rows.length) { $("fo-table").innerHTML = `<div class="empty">Primero corre un set up en "Nueva prueba".</div>`; return; }
+  $("fo-table").innerHTML = `<table class="cmp"><thead><tr><th>Set up</th><th>Tamaño</th><th>Pasan</th><th class="hide-s">Pierden</th><th class="hide-s">Se vencen</th><th class="hide-s">Días</th><th>Gasto</th></tr></thead><tbody>` +
+    d.rows.slice().sort((a, b) => b.best.pass_rate - a.best.pass_rate).map(r => { const [n, ...c] = r.strategy.split(" · "), b = r.best, pc = v => Math.round(v * 100) + "%";
+      return `<tr><td class="nm">${esc(c.join(" · "))}<small>${esc(n)}</small></td><td class="num">${b.contracts} MNQ</td><td class="net">${pc(b.pass_rate)}</td>
+        <td class="num hide-s">${pc(b.fail_rate)}</td><td class="num hide-s">${pc(b.expire_rate)}</td><td class="num hide-s">${b.days_pass != null ? Math.round(b.days_pass) : "—"}</td>
+        <td class="num">${b.pass_rate ? f(pay / b.pass_rate + act) : "—"}</td></tr>`; }).join("") + "</tbody></table>";
+}
+for (const [id, k] of [["fo-price", "price"], ["fo-off", "off"], ["fo-act", "act"]]) $(id).addEventListener("input", e => {
+  if (!FO.d) return; foSave(`${FO.d.cuenta}.${k}`, e.target.value === "" ? null : e.target.value); paintFondeo(); });
+$("fo-acc").addEventListener("click", e => { const b = e.target.closest("button[data-a]"); if (b) foLoad(b.dataset.a); });
+document.querySelector('.subt[data-g="bt"]').addEventListener("click", e => { if (e.target.closest('[data-p="fo"]')) foLoad(); });
 // every saved run, grouped by its dates: only the ones of the same period compare fairly
 const CMP = { net: ["Resultado", t => t.pts], avg: ["Por trade", t => t.pts / t.n], pf: ["Factor", t => t.pf ?? 99], wr: ["Acierto", t => t.wr],
   dd: ["Peor caída", t => -t.dd_pts], n: ["Trades", t => t.n] };
 function renderCompare() {
   // the same set up and dates run twice gives the same result: keep the newest (the list comes newest first)
-  const seen = new Set(), runs = BT.runs.filter(r => { const k = [r.meta?.strategy, r.meta?.symbol, r.meta?.start, r.meta?.end].join("|");
+  const seen = new Set(), runs = BT.runs.filter(r => { const k = [r.meta?.strategy, r.meta?.engine || 1, r.meta?.symbol, r.meta?.start, r.meta?.end].join("|");
     return r.total?.n && !seen.has(k) && seen.add(k); }), key = BT.sort || "net", f = CMP[key][1];
   $("bt-cnt").textContent = runs.length ? `${runs.length} guardadas` : "";
   if (!runs.length) { $("bt-compare").innerHTML = `<div class="empty">Todavía no hay pruebas guardadas. Corre una en "Nueva prueba".</div>`; return; }
   const G = {};
-  for (const r of runs) (G[`${r.meta.start}|${r.meta.end}`] ||= []).push(r);
-  const groups = Object.entries(G).sort((a, b) => b[1].length - a[1].length || b[0].localeCompare(a[0]));
+  for (const r of runs) (G[`${r.meta.start}|${r.meta.end}|${r.meta.engine || 1}`] ||= []).push(r);
+  const groups = Object.entries(G).sort((a, b) => b[0].split("|")[2] - a[0].split("|")[2] || b[1].length - a[1].length || b[0].localeCompare(a[0]));
   const col = (k, c = "") => `<th class="${c}"><button type="button" data-k="${k}" aria-pressed="${k === key}">${CMP[k][0]}${k === key ? " ↓" : ""}</button></th>`;
   const html = `<table class="cmp"><thead><tr><th>Set up</th>${col("net")}${col("avg", "hide-s")}${col("pf")}${col("wr", "hide-s")}${col("dd")}${col("n", "hide-s")}</tr></thead><tbody>` +
     groups.map(([g, rs]) => {
-      const [a, z] = g.split("|"), top = Math.max(...rs.map(r => Math.abs(r.total.pts * (r.meta.point_value || 1)))) || 1;
-      return `<tr class="grp"><td colspan="7"><b>${esc(a)} → ${esc(z)}</b>${rs.length > 1 ? ` · ${rs.length} pruebas con las mismas fechas` : ""}</td></tr>` +
+      const [a, z, eng] = g.split("|"), old = eng < 2, top = Math.max(...rs.map(r => Math.abs(r.total.pts * (r.meta.point_value || 1)))) || 1;
+      return `<tr class="grp"><td colspan="7"><b>${esc(a)} → ${esc(z)}</b>${old ? " · pruebas viejas: cerraban a las 16:00 y no a las 16:55; repítelas" : rs.length > 1 ? ` · ${rs.length} pruebas con las mismas fechas` : ""}</td></tr>` +
         rs.slice().sort((x, y) => f(y.total) - f(x.total)).map(r => {
           const t = r.total, pv = r.meta.point_value || 1, usd = t.pts * pv, [n, ...c] = String(r.meta.strategy || "").split(" · ");
-          return `<tr class="go ${r.id === BT.sel ? "on" : ""}" data-run="${esc(r.id)}" tabindex="0"><td class="nm">${esc(c.length ? c.join(" · ") : n)}${c.length ? `<small>${esc(n)}</small>` : ""}</td>
+          return `<tr class="go ${r.id === BT.sel ? "on" : ""} ${old ? "old" : ""}" data-run="${esc(r.id)}" tabindex="0"><td class="nm">${esc(c.length ? c.join(" · ") : n)}${c.length ? `<small>${esc(n)}</small>` : ""}</td>
             <td class="net ${cls(usd)}">${dol(t.pts, pv)}<i class="bar" style="width:${Math.max(2, Math.abs(usd) / top * 84).toFixed(0)}px;background:currentColor;opacity:.45"></i></td>
             <td class="num hide-s ${cls(t.pts)}">${dol(t.pts / t.n, pv)}</td><td class="num">${t.pf == null ? "∞" : num(t.pf, 2)}</td><td class="num hide-s">${Math.round(t.wr * 100)}%</td>
             <td class="num">${t.dd_pts != null ? dol(-t.dd_pts, pv) : "—"}</td><td class="num hide-s">${t.n.toLocaleString("en-US")}</td></tr>`; }).join("");
@@ -2424,15 +2470,17 @@ function renderBacktest() {
     $("bt-fill").style.width = ((p.pct || 0) * 100).toFixed(1) + "%";
     const pct = ((p.pct || 0) * 100).toFixed(0);
     const eta = p.pct > 0.02 ? Math.round(st.elapsed * (1 - p.pct) / p.pct / 60) : null;
-    const q = st.queue_total ? `${st.strategy} (${(st.queue_done || 0) + 1} de ${st.queue_total}) · ` : "";
+    const q = st.queue_total ? `${st.queue_done || 0} de ${st.queue_total} listos · corriendo ${(st.active || []).map(x => x.split(" · ")[0]).join(", ")} · ` : "";
     $("bt-note").textContent = q + (p.stage === "shadow" ? "Comparando reglas de stop…"
       : `${pct}% · ${p.at || "cargando datos…"} · ${p.trades ?? 0} trades · ${Math.round(st.elapsed / 60)} min`
         + (eta != null ? ` · faltan ≈ ${eta} min` : ""));
+  } else if (st.queue_failed?.length) {
+    $("bt-note").textContent = "⚠ Terminó, pero fallaron: " + st.queue_failed.join(", ");
   } else if (st.state === "failed") {
     $("bt-note").textContent = "⚠ Falló: " + (st.log_tail || []).slice(-2).join(" ");
   }
   $("bt-run").hidden = !running;
-  $("bt-run").textContent = running ? ((st.progress?.pct || 0) * 100).toFixed(0) + "%" + (st.queue_total ? ` · ${(st.queue_done || 0) + 1}/${st.queue_total}` : "") : "";
+  $("bt-run").textContent = running ? ((st.progress?.pct || 0) * 100).toFixed(0) + "%" + (st.queue_total ? ` · ${st.queue_done || 0}/${st.queue_total}` : "") : "";
   renderCompare();
 
   const d = BT.data;

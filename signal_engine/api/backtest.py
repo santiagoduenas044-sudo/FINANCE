@@ -48,9 +48,9 @@ class BacktestManager:
         self.root = Path(root)
         self.dir = self.root / "data_store" / "backtests"
         self.python = python or sys.executable
-        self.proc: subprocess.Popen | None = None
-        self.current: dict | None = None
-        # "Todos los set ups": the ones still to run, one after the other
+        self.jobs: list[dict] = []           # the runs of the last start, with their process
+        self._what: dict = {}
+        # "Todos los set ups": the ones still to run
         self.queue: list[int] = []
         self.queue_total = 0
         self._lock = threading.RLock()
@@ -87,8 +87,9 @@ class BacktestManager:
     # ------------------------------------------------------------------ #
     def start(self, *, symbol: str, data: str, start: str, end: str,
               strategy: str, setup: int | str | None = None) -> dict:
-        """One run, or with setup="todos" every running set up one after the
-        other (never at the same time: the live bot keeps the CPU)."""
+        """One run, or with setup="todos" every running set up, a few at a
+        time (`slots`); each is a separate low-priority process, so the live
+        bot always gets the processor first."""
         with self._lock:
             return self._start(symbol=symbol, data=data, start=start, end=end,
                                strategy=strategy, setup=setup)
@@ -102,104 +103,121 @@ class BacktestManager:
             raise BacktestError("Fuente de datos no válida.")
         if not (_DATE.match(start or "") and _DATE.match(end or "")) or start > end:
             raise BacktestError("Fechas no válidas (AAAA-MM-DD, desde ≤ hasta).")
+        labels = {x["setup"]: x["label"] for x in self.setups()}
         queue: list[int] = []
         if setup == "todos":
-            queue = [x["setup"] for x in self.setups()]
-            setup = queue.pop(0)
-        if setup is not None:
-            label = next((x["label"] for x in self.setups() if x["setup"] == setup), None)
-            if label is None:
+            queue = list(labels)
+        elif setup is not None:
+            if setup not in labels:
                 raise BacktestError(f"No existe el Set up {setup} (o está retirado).")
-            strategy = label
+            strategy = labels[setup]
         elif strategy not in self.strategies():
             raise BacktestError(f"Estrategia desconocida: {strategy}")
         if not (self.root / "market_data" / symbol / f"{data}_1m.csv").exists():
             raise BacktestError(f"No hay datos {data} de {symbol}; descárgalos primero.")
 
-        self.queue, self.queue_total = queue, (len(queue) + 1 if queue else 0)
-        self._launch(symbol=symbol, data=data, start=start, end=end, strategy=strategy,
-                     setup=setup)
-        if self.queue:
+        self.jobs, self.queue, self.queue_total = [], queue, len(queue)
+        self._what = dict(symbol=symbol, data=data, start=start, end=end)
+        if queue:
+            self._advance()
             threading.Thread(target=self._watch, daemon=True).start()
+        else:
+            self._launch(strategy=strategy, setup=setup)
         return self.status()
 
-    def _launch(self, *, symbol, data, start, end, strategy, setup) -> None:
+    @staticmethod
+    def slots() -> int:
+        """How many run at once: half the processor cores, 3 at most, and one
+        only on a small machine (each run holds years of minutes in memory)."""
+        try:
+            gb = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 1e9
+        except (ValueError, OSError, AttributeError):
+            gb = 8.0
+        return max(1, min(3, (os.cpu_count() or 2) // 2, int(gb // 5)))
+
+    def _launch(self, *, strategy, setup) -> None:
+        w = self._what
         run_id = time.strftime("%Y%m%d-%H%M%S") + (f"-s{setup}" if setup is not None else "")
         self.dir.mkdir(parents=True, exist_ok=True)
         out, prog, logf = (self.dir / f"{run_id}.json", self.dir / f"{run_id}.progress.json",
                            self.dir / f"{run_id}.log")
         cmd = [self.python, "scripts/audit_real_data.py", "--offline",
-               "--csv-root", str(self.root / "market_data"), "--symbol", symbol,
-               "--contract", data, "--start", start, "--end", end,
+               "--csv-root", str(self.root / "market_data"), "--symbol", w["symbol"],
+               "--contract", w["data"], "--start", w["start"], "--end", w["end"],
                "--json-out", str(out), "--progress-file", str(prog)]
         cmd += ["--setup", str(setup)] if setup is not None else ["--strategy", strategy]
         env = {**os.environ, "PYTHONPATH": str(self.root)}
         with open(logf, "w") as log:
-            self.proc = subprocess.Popen(
+            proc = subprocess.Popen(
                 cmd, cwd=self.root, env=env, stdout=log, stderr=subprocess.STDOUT,
                 # lower priority: the live bot's cycle always wins the CPU
                 preexec_fn=(lambda: os.nice(10)) if hasattr(os, "nice") else None)
-        self.current = {"id": run_id, "symbol": symbol, "data": data, "start": start,
-                        "end": end, "strategy": strategy, "setup": setup,
-                        "started": time.time()}
+        self.jobs.append({"proc": proc, "id": run_id, **w, "strategy": strategy,
+                          "setup": setup, "started": time.time()})
+
+    def _alive(self) -> list[dict]:
+        return [j for j in self.jobs if j["proc"].poll() is None]
 
     def _advance(self) -> None:
-        """Start the next set up of the queue once the current one ended."""
+        """Start the next set ups of the queue while there is a free slot."""
         with self._lock:
-            if not self.queue or self.running() or self.current is None:
-                return
-            nxt = self.queue.pop(0)
-            label = next((x["label"] for x in self.setups() if x["setup"] == nxt), None)
-            if label is None:
-                return self._advance()
-            c = self.current
-            self._launch(symbol=c["symbol"], data=c["data"], start=c["start"], end=c["end"],
-                         strategy=label, setup=nxt)
+            labels = {x["setup"]: x["label"] for x in self.setups()} if self.queue else {}
+            while self.queue and len(self._alive()) < self.slots():
+                nxt = self.queue.pop(0)
+                if nxt in labels:
+                    self._launch(strategy=labels[nxt], setup=nxt)
 
-    def _watch(self, every: float = 5.0) -> None:
+    def _watch(self, every: float = 1.0) -> None:
         while self.queue:
-            proc = self.proc
-            if proc is not None:
-                proc.wait()
             self._advance()
-            time.sleep(every if self.queue else 0)
+            time.sleep(every)
 
     def running(self) -> bool:
-        return self.proc is not None and self.proc.poll() is None
+        return bool(self._alive())
 
     def cancel(self) -> dict:
         with self._lock:
             self.queue, self.queue_total = [], 0
-        if self.running():
-            self.proc.terminate()
+            alive = self._alive()
+        for j in alive:
+            j["proc"].terminate()
+        for j in alive:
             try:
-                self.proc.wait(timeout=10)
+                j["proc"].wait(timeout=10)
             except subprocess.TimeoutExpired:
-                self.proc.kill()
+                j["proc"].kill()
         return self.status()
 
-    def status(self) -> dict:
-        self._advance()
-        if self.current is None:
-            return {"state": "idle"}
-        cur = dict(self.current)
-        if self.queue_total:
-            cur["queue_total"] = self.queue_total
-            cur["queue_done"] = self.queue_total - len(self.queue) - (1 if self.running() else 0)
-            cur["queue_left"] = list(self.queue)
-        prog = self.dir / f"{cur['id']}.progress.json"
+    def _state(self, job: dict) -> dict:
+        cur = {k: v for k, v in job.items() if k != "proc"}
         try:
-            cur["progress"] = json.loads(prog.read_text())
+            cur["progress"] = json.loads((self.dir / f"{cur['id']}.progress.json").read_text())
         except (OSError, ValueError):
             cur["progress"] = None
         cur["elapsed"] = round(time.time() - cur["started"])
-        if self.running():
+        if job["proc"].poll() is None:
             cur["state"] = "running"
         elif (self.dir / f"{cur['id']}.json").exists():
             cur["state"] = "done"
         else:
             cur["state"] = "failed"
             cur["log_tail"] = _tail(self.dir / f"{cur['id']}.log", 15)
+        return cur
+
+    def status(self) -> dict:
+        """The run going on (the oldest one of a queue), or how the last ended.
+        A queue adds `queue_total`, `queue_done`, `active` (labels) and
+        `queue_failed` (the set ups whose run ended without a result)."""
+        self._advance()
+        if not self.jobs:
+            return {"state": "idle"}
+        alive = self._alive()
+        cur = self._state(alive[0] if alive else self.jobs[-1])
+        if self.queue_total:
+            ended = [self._state(j) for j in self.jobs if j not in alive]
+            cur.update(queue_total=self.queue_total, queue_left=list(self.queue),
+                       queue_done=len(ended), active=[j["strategy"] for j in alive],
+                       queue_failed=[e["strategy"] for e in ended if e["state"] == "failed"])
         return cur
 
     # ------------------------------------------------------------------ #

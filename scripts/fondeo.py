@@ -1,17 +1,19 @@
-"""Funded-account calculator: how many evaluations a set up would PASS.
+"""Funded-account calculator: how many Apex evaluations a set up would PASS.
 
     PYTHONPATH=. .venv/bin/python scripts/fondeo.py data_store/backtests/<id>.json
-    PYTHONPATH=. .venv/bin/python scripts/fondeo.py <id>.json --cuenta 50K --contratos 1,2,3
+    PYTHONPATH=. .venv/bin/python scripts/fondeo.py <id>.json --cuenta 50K --descuento 90
 
 It reads a dashboard backtest (its trade-by-trade equity, costs included) and
-starts an evaluation on EVERY trading day of the period: from that day on, the
-set up's real trades, in order, until the account either reaches its profit
-target (PASA) or falls to its loss limit (FALLA). The limit trails the best
-closed balance and stops trailing at the starting balance (the usual rule).
+buys an evaluation on EVERY trading day of the period: from that day on, the
+set up's real trades, in order, until the account reaches its target (PASA),
+falls to its loss limit (FALLA) or 30 days go by (VENCE: it is paid again).
 
-Simplifications, on purpose: the limit is checked on closed trades (not on the
-open trade's worst moment), there is no daily loss limit or consistency rule.
-So the real pass rate is somewhat LOWER than this. Paper only.
+Rules: Apex 4.0, the end-of-day (EOD) drawdown plan, as several reviews
+describe it in 2026 (Apex's own pages could not be read from here, and the
+reviews disagree on prices): the limit follows the best DAILY closing balance;
+past the daily loss limit there are no more trades that day.
+Simplifications: an open trade's worst moment is not checked, nor consistency
+rules, so the real pass rate is somewhat LOWER. Paper only.
 """
 from __future__ import annotations
 
@@ -23,14 +25,16 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-# typical evaluation rules (target, trailing loss limit, monthly price) — check
-# your firm's current ones and pass --meta / --limite to use them
+# target, trailing limit, daily loss limit, LIST price (paid once), activation
+# when it passes, most MNQ tried
 ACCOUNTS = {
-    "25K": (1500.0, 1500.0, 100.0),
-    "50K": (3000.0, 2000.0, 150.0),
-    "100K": (6000.0, 3000.0, 250.0),
-    "150K": (9000.0, 4500.0, 350.0),
+    "25K": {"target": 1500.0, "limit": 1000.0, "daily": 500.0, "price": 390.0, "activation": 109.0, "max": 10},
+    "50K": {"target": 3000.0, "limit": 2000.0, "daily": 1000.0, "price": 490.0, "activation": 109.0, "max": 20},
+    "100K": {"target": 6000.0, "limit": 3000.0, "daily": 1500.0, "price": 790.0, "activation": 109.0, "max": 30},
+    "150K": {"target": 9000.0, "limit": 4000.0, "daily": 2000.0, "price": 1490.0, "activation": 109.0, "max": 40},
 }
+DAYS_TO_PASS = 30                    # calendar days an evaluation lasts
+DISCOUNT = 90.0                      # % off the list price
 USD_PER_POINT_MNQ = 2.0
 
 
@@ -46,78 +50,117 @@ def trades_of(run: dict) -> pd.DataFrame:
     return df[["day", "pts"]].reset_index(drop=True)
 
 
-def evaluate(pts: np.ndarray, start: int, usd_per_trade_pt: float, target: float,
-             limit: float) -> tuple[str, int]:
-    """("pasa" | "falla" | "sin terminar", trades used) from trade `start` on."""
-    bal = peak = 0.0
-    for k in range(start, len(pts)):
-        bal += pts[k] * usd_per_trade_pt
-        peak = max(peak, bal)
-        floor = min(peak - limit, 0.0)          # trails up to the starting balance
-        if bal >= target:
-            return "pasa", k - start + 1
-        if bal <= floor:
-            return "falla", k - start + 1
-    return "sin terminar", len(pts) - start
+def by_day(trades: pd.DataFrame) -> list[tuple[int, list[float]]]:
+    """[(day number, that day's trades in points)], in order."""
+    return [(d.toordinal(), g["pts"].tolist()) for d, g in trades.groupby("day", sort=True)]
 
 
-def simulate(trades: pd.DataFrame, contracts: int, target: float, limit: float) -> dict:
-    pts = trades["pts"].to_numpy()
-    usd = USD_PER_POINT_MNQ * contracts
-    # one evaluation per trading day: it starts with that day's first trade
-    starts = trades.drop_duplicates("day").index.to_numpy()
-    days = trades["day"].to_numpy()
-    out = {"pasa": [], "falla": [], "sin terminar": []}
-    for s in starts:
-        res, n = evaluate(pts, s, usd, target, limit)
-        out[res].append(len(set(days[s:s + n])))      # trading days it took
-    done = len(out["pasa"]) + len(out["falla"])
-    rate = len(out["pasa"]) / done if done else 0.0
-    return {"contracts": contracts, "tries": done, "pass_rate": rate,
-            "days_pass": float(np.median(out["pasa"])) if out["pasa"] else None,
-            "days_fail": float(np.median(out["falla"])) if out["falla"] else None}
+def evaluate(days: list, start: int, contracts: int, acc: dict) -> tuple[str, int]:
+    """("pasa" | "falla" | "vence" | "sin terminar", calendar days it took)."""
+    usd, first = USD_PER_POINT_MNQ * contracts, days[start][0]
+    bal, floor = 0.0, -acc["limit"]
+    for day, pts in days[start:]:
+        if day - first >= DAYS_TO_PASS:
+            return "vence", DAYS_TO_PASS
+        today = 0.0
+        for p in pts:
+            today += p * usd
+            if bal + today <= floor:
+                return "falla", day - first + 1
+            if bal + today >= acc["target"]:
+                return "pasa", day - first + 1
+            if today <= -acc["daily"]:
+                break                              # done for the day
+        bal += today
+        floor = max(floor, bal - acc["limit"])
+    return "sin terminar", days[-1][0] - first + 1
 
 
-def report(run: dict, cuenta: str, contracts: list[int], target: float, limit: float,
-           price: float) -> str:
+def simulate(days: list, contracts: int, acc: dict) -> dict:
+    out: dict[str, list[int]] = {"pasa": [], "falla": [], "vence": [], "sin terminar": []}
+    for s in range(len(days)):
+        res, n = evaluate(days, s, contracts, acc)
+        out[res].append(n)
+    done = len(out["pasa"]) + len(out["falla"]) + len(out["vence"])
+    share = lambda k: len(out[k]) / done if done else 0.0
+    return {"contracts": contracts, "tries": done, "pass_rate": share("pasa"),
+            "fail_rate": share("falla"), "expire_rate": share("vence"),
+            "days_pass": float(np.median(out["pasa"])) if out["pasa"] else None}
+
+
+def monthly_per_mnq(run: dict, trades: pd.DataFrame) -> float:
+    """Average dollars per month of ONE MNQ over the whole period."""
+    m = run.get("meta") or {}
+    months = max((pd.Timestamp(m["end"]) - pd.Timestamp(m["start"])).days / 30.44, 1.0)
+    return float(trades["pts"].sum()) * USD_PER_POINT_MNQ / months
+
+
+def sane_max(days: list, acc: dict) -> int:
+    """The most MNQ the account can bear: an average losing trade takes a
+    quarter of the loss limit at most. Bigger, one trade decides the account
+    and even a losing strategy "passes" as often as a coin toss."""
+    lost = [-p for _d, pts in days for p in pts if p < 0]
+    avg = (sum(lost) / len(lost) if lost else 1.0) * USD_PER_POINT_MNQ
+    return max(1, min(acc["max"], int(0.25 * acc["limit"] / avg)))
+
+
+def by_luck(acc: dict) -> float:
+    """How many pass with NO edge at all (a fair coin with big bets)."""
+    return acc["limit"] / (acc["limit"] + acc["target"])
+
+
+def best_size(days: list, acc: dict) -> dict:
+    """The number of MNQ, within sane_max, that passes the most evaluations."""
+    return max((simulate(days, n, acc) for n in range(1, sane_max(days, acc) + 1)),
+               key=lambda r: (r["pass_rate"], -r["contracts"]))
+
+
+def table(run: dict, cuenta: str) -> dict:
+    """One set up in one account size, for the dashboard."""
     trades = trades_of(run)
-    meta = run.get("meta") or {}
-    lines = [f"== Calculadora de fondeo · {meta.get('strategy', '?')} · "
-             f"{meta.get('start')} → {meta.get('end')} ({len(trades)} trades) ==",
-             f"Cuenta {cuenta}: meta +${target:,.0f} · límite de pérdida ${limit:,.0f} "
-             f"(sigue al mejor saldo) · evaluación ≈ ${price:,.0f}",
-             f"Una evaluación empezando cada día del período; MNQ a $2 por punto, costos incluidos.",
-             "",
-             f"  {'MNQ':>4} {'pasa':>7} {'intentos':>9} {'días si pasa':>13} {'días si falla':>14}"
-             f" {'costo por cuenta aprobada':>27}"]
-    for n in contracts:
-        r = simulate(trades, n, target, limit)
-        tries = (1 / r["pass_rate"]) if r["pass_rate"] else float("inf")
-        cost = f"≈ ${price * tries:,.0f}" if np.isfinite(tries) else "nunca pasa"
-        lines.append(f"  {n:>4} {r['pass_rate']:>7.0%} {r['tries']:>9} "
-                     f"{(r['days_pass'] or 0):>13.0f} {(r['days_fail'] or 0):>14.0f} {cost:>27}")
-    lines += ["",
-              "Cómo leerlo: 'pasa' = de cada 100 evaluaciones, cuántas llegan a la meta antes del",
-              "límite. 'costo por cuenta aprobada' = lo que pagarías en evaluaciones, en promedio,",
-              "hasta aprobar una. El límite se mira al cerrar cada trade y no hay límite diario:",
-              "en la realidad el % es algo MÁS BAJO. Revisa las reglas actuales de tu empresa."]
+    return {"monthly_per_mnq": monthly_per_mnq(run, trades),
+            "best": best_size(by_day(trades), ACCOUNTS[cuenta])}
+
+
+def report(run: dict, cuenta: str, discount: float = DISCOUNT) -> str:
+    acc, meta = ACCOUNTS[cuenta], run.get("meta") or {}
+    trades = trades_of(run)
+    days, pay = by_day(trades), acc["price"] * (1 - discount / 100)
+    best = best_size(days, acc)["contracts"]
+    sizes = sorted({max(1, best - 1), best, best + 1})
+    lines = [f"== Apex {cuenta} (EOD) · {meta.get('strategy', '?')} · "
+             f"{meta.get('start')} → {meta.get('end')} ==",
+             f"Meta +${acc['target']:,.0f} en {DAYS_TO_PASS} días · límite ${acc['limit']:,.0f} · "
+             f"máximo del día −${acc['daily']:,.0f}",
+             f"Evaluación ${acc['price']:,.0f} con {discount:g} % de descuento = ${pay:,.0f} · "
+             f"activación ${acc['activation']:,.0f} al aprobar",
+             f"Referencia: apostando grande al azar pasan ~{by_luck(acc):.0%}. Aquí el tamaño se limita "
+             "a uno que la cuenta aguante.", "",
+             f"  {'MNQ':>4} {'pasan':>6} {'pierden':>8} {'vencen':>7} {'días':>5} {'gasto por aprobada':>19}"]
+    for n in sizes:
+        r = simulate(days, n, acc)
+        cost = f"≈ ${pay / r['pass_rate'] + acc['activation']:,.0f}" if r["pass_rate"] else "nunca pasa"
+        lines.append(f"  {n:>4} {r['pass_rate']:>6.0%} {r['fail_rate']:>8.0%} {r['expire_rate']:>7.0%} "
+                     f"{(r['days_pass'] or 0):>5.0f} {cost:>19}" + ("  ← mejor" if n == best else ""))
     return "\n".join(lines)
+
+
+NOTE = ("Compra una evaluación cada día del backtest. En la realidad pasan MENOS: no se mira el\n"
+        "peor momento de un trade abierto ni las reglas de consistencia. Precios y reglas de\n"
+        "reseñas de 2026, que no coinciden entre sí: confírmalos en la página de Apex. Apex no\n"
+        "permite bots automáticos en cuentas aprobadas.")
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("json", help="data_store/backtests/<id>.json")
     ap.add_argument("--cuenta", default="todas", choices=["todas", *ACCOUNTS])
-    ap.add_argument("--contratos", default="1,2,3", help="MNQ a probar, p.ej. 1,2,3")
-    ap.add_argument("--meta", type=float, help="meta de ganancia en $ (cambia la de la cuenta)")
-    ap.add_argument("--limite", type=float, help="límite de pérdida en $ (cambia el de la cuenta)")
+    ap.add_argument("--descuento", type=float, default=DISCOUNT, help="%% de descuento en la evaluación")
     a = ap.parse_args()
     run = json.loads(Path(a.json).read_text())
-    contracts = [int(x) for x in a.contratos.split(",") if x.strip()]
     for name in (ACCOUNTS if a.cuenta == "todas" else [a.cuenta]):
-        target, limit, price = ACCOUNTS[name]
-        print(report(run, name, contracts, a.meta or target, a.limite or limit, price))
-        print()
+        print(report(run, name, a.descuento) + "\n")
+    print(NOTE)
     return 0
 
 

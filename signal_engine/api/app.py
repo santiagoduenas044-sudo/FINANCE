@@ -663,6 +663,37 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
         except BacktestError as exc:
             raise HTTPException(status_code=404, detail=str(exc))
 
+    fondeo_cache: dict = {}
+
+    @app.get("/api/fondeo")
+    def fondeo_table(cuenta: str = "50K") -> dict:
+        """Every saved set up run (the newest of each) in one Apex account size:
+        how many evaluations it would pass, and with how many MNQ."""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "fondeo_calc", Path(__file__).resolve().parents[2] / "scripts" / "fondeo.py")
+        calc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(calc)
+        if cuenta not in calc.ACCOUNTS:
+            raise HTTPException(status_code=400, detail="Cuenta no válida.")
+        runs = [r for r in backtests.runs() if (r.get("meta") or {}).get("setup")
+                and (r.get("total") or {}).get("n")]
+        new = [r for r in runs if (r["meta"].get("engine") or 1) >= 2]
+        rows, seen = [], set()
+        for r in new or runs:                      # newest first
+            if r["meta"]["setup"] in seen:
+                continue
+            seen.add(r["meta"]["setup"])
+            key = (r["id"], cuenta)
+            if key not in fondeo_cache:
+                fondeo_cache[key] = calc.table(backtests.get(r["id"]), cuenta)
+            m = r["meta"]
+            rows.append({"setup": m["setup"], "strategy": m["strategy"], "start": m["start"],
+                         "end": m["end"], **fondeo_cache[key]})
+        return {"cuenta": cuenta, "accounts": list(calc.ACCOUNTS), "days": calc.DAYS_TO_PASS,
+                "discount": calc.DISCOUNT, "luck": calc.by_luck(calc.ACCOUNTS[cuenta]),
+                **calc.ACCOUNTS[cuenta], "old": bool(runs) and not new, "rows": rows}
+
     @app.get("/api/backtest/runs/{run_id}/report")
     def backtest_report(run_id: str, kind: str = "summary") -> dict:
         try:
