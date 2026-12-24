@@ -156,6 +156,27 @@ KINDS = {  # name: (priority, max stop %, days held at most)
 MARKET = ("QQQ", "VOO")
 
 
+def candidates(sig: dict, d, held=(), shorts: bool = False) -> list[tuple]:
+    """[(ticker, stop, side, kind)] of the day `d`, the best first: big drops,
+    then the strongest of the last 6 months (the weakest for a short). The
+    live alerts (signal_engine/swing.py) use this same function."""
+    cands = []
+    for t, s in sig.items():
+        if t in held or d not in s.index:
+            continue
+        mom = float(np.nan_to_num(s.at[d, "momentum"]))
+        row = s.loc[d]
+        if t in MARKET and row["super"]:
+            cands.append((0, -mom, t, row["low10"] * 0.999, 1, "super caída"))
+        elif t not in MARKET and row["caida"]:
+            cands.append((1, -mom, t, row["swing_low"] * 0.999, 1, "caída fuerte"))
+        elif row["signal"]:
+            cands.append((2, -mom, t, row["swing_low"] * 0.999, 1, "retroceso"))
+        elif shorts and row["short"]:
+            cands.append((3, mom, t, row["swing_high"] * 1.001, -1, "corto"))
+    return [(t, stop, side, kind) for _p, _m, t, stop, side, kind in sorted(cands)]
+
+
 # --------------------------------------------------------------------------- #
 # simulation
 # --------------------------------------------------------------------------- #
@@ -275,24 +296,7 @@ def simulate(data: dict, start: str, end: str | None, aporte: float, base_pct: f
         # 4. today's signals (bought tomorrow): ETFs first, then the tightest stop
         if opportunities and len(open_) < max_open and cash >= min_pos:
             held_t = {tr.ticker for tr in open_}
-            cands = []
-            for t, s in sig.items():
-                if t in held_t or d not in s.index:
-                    continue
-                mom = float(np.nan_to_num(s.at[d, "momentum"]))
-                row = s.loc[d]
-                # big drops first; then the strongest of the last 6 months
-                # (the weakest for a short)
-                if t in MARKET and row["super"]:
-                    cands.append((0, -mom, t, row["low10"] * 0.999, 1, "super caída"))
-                elif t not in MARKET and row["caida"]:
-                    cands.append((1, -mom, t, row["swing_low"] * 0.999, 1, "caída fuerte"))
-                elif row["signal"]:
-                    cands.append((2, -mom, t, row["swing_low"] * 0.999, 1, "retroceso"))
-                elif shorts and row["short"]:
-                    cands.append((3, mom, t, row["swing_high"] * 1.001, -1, "corto"))
-            pending = [(t, stop, side, kind) for _p, _m, t, stop, side, kind
-                       in sorted(cands)][: max_open - len(open_)]
+            pending = candidates(sig, d, held_t, shorts)[: max_open - len(open_)]
         # 5. value at the close
         value = cash + shares_base * base.at[d, "close"]
         for tr in open_:

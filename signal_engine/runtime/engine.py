@@ -114,6 +114,7 @@ class BotRuntime:
     shadows: list = field(default_factory=list, init=False)
     # economic calendar (signal_engine/news.py), shared with the shadows
     news: object = field(default=None, init=False)
+    swing: object = field(default=None, init=False)         # stock swing alerts (swing.py)
     daily_notes: object = field(default=None, init=False)   # verse + curious fact (output/inspiration.py)
     # "Set up 1 · FVG 15": put on this bot's own Discord messages (None = none)
     setup_tag: str | None = field(default=None, init=False)
@@ -454,6 +455,23 @@ class BotRuntime:
             self._update_discord_health()
         except Exception as exc:  # noqa: BLE001
             log.warning("trade notification failed (%s)", type(exc).__name__)
+
+    def maybe_swing(self, now: datetime | None = None) -> int:
+        """The stock swing alerts (signal_engine/swing.py): starts what is due
+        in its own thread and sends the messages it left. Never raises."""
+        if self.swing is None:
+            return 0
+        try:
+            self.swing.tick(now)
+            if self.output_dispatcher is None:
+                return 0
+            notes = self.swing.drain()
+            for m in notes:
+                self.output_dispatcher.publish_note(**m)
+            return len(notes)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("swing de acciones falló (%s)", type(exc).__name__)
+            return 0
 
     def maybe_send_holiday(self, now: datetime | None = None) -> bool:
         """The morning warning (8:00 ET) that today the market stops early or

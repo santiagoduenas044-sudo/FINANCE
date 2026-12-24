@@ -755,6 +755,25 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
         except PortfolioError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
 
+    # -- Swing alerts in stocks (dashboard "Bots" > Acciones), paper --------- #
+    def _swing():
+        bot = getattr(runtime, "swing", None)
+        if bot is None:
+            raise HTTPException(status_code=404, detail="Los avisos de acciones están apagados (BOT_SWING).")
+        return bot
+
+    @app.get("/api/swing")
+    def swing_view() -> dict:
+        return _swing().view()
+
+    @app.post("/api/swing")
+    def swing_set(usd: float | None = None, on: bool | None = None) -> dict:
+        try:
+            _swing().set(usd=usd, on=on)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        return _swing().view()
+
     # -- FVG 15 on stocks (dashboard "Backtest" > Acciones), paper only ------ #
     @app.get("/api/acciones/status")
     def acciones_status() -> dict:

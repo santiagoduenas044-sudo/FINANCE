@@ -268,6 +268,8 @@ def category_of(event: OutputEvent) -> str | None:
             return "inspiration"
         if head == "briefing":
             return "daily"
+        if head == "swing":
+            return "trades"
         if head in ("open", "close", "be", "box", "none", "missed"):
             return "trades"                     # ORBIT itself: Set up 2
     return None

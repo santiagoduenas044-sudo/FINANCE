@@ -90,6 +90,7 @@ class BotService:
             self.runtime.maybe_send_status_digest()
             self.runtime.maybe_send_daily_notes()
             self.runtime.maybe_send_holiday()
+            self.runtime.maybe_swing()
             self.runtime.maybe_send_briefing()
         except Exception:  # noqa: BLE001 - the loop must survive anything
             self.errors += 1

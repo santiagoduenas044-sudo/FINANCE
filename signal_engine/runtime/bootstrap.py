@@ -221,6 +221,10 @@ def build_runtime(
     if data_dir is None:
         from ..output.inspiration import DailyNotes
         runtime.daily_notes = DailyNotes(DEFAULT_PAPER_DIR.parent / "inspiration.json")
+    # swing alerts in stocks (BOT_SWING=off disables)
+    if data_dir is None:
+        from ..swing import SwingBot, enabled
+        runtime.swing = SwingBot(DEFAULT_PAPER_DIR.parent / "swing.json") if enabled() else None
     # "Set up 1 · FVG 15" on GHOST's own Discord messages (the live bot only)
     if ghost is not None and data_dir is None:
         from ..versions import main_setup_label
