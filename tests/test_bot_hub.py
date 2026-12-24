@@ -98,8 +98,9 @@ def test_ghost_shadows_get_the_live_bars(tmp_path):
     from signal_engine.runtime.shadows import load_specs
     shadows = build_ghost_shadows(ContractRegistry.load(), base=tmp_path)
     assert {s.id for s, _ in shadows} == {s.id for s in load_specs("ghost") if not s.retired}
-    assert {"zonas_1h", "zonas_1h_dia"} <= {s.id for s, _ in shadows}
-    assert "zonas_1m_noche" not in {s.id for s, _ in shadows}          # retired 26-oct
+    ids = {s.id for s, _ in shadows}
+    assert "zonas_15m_2" in ids
+    assert not ids & {"zonas_1m_noche", "zonas_1h", "zonas_1h_dia"}     # retired
     engine = DataEngine(EngineConfig.load(strategy="zones"))
     rt = _runtime(engine)
     rt.shadows = shadows

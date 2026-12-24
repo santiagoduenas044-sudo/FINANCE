@@ -27,6 +27,7 @@
 # 26-oct audit: every FVG 1 set up (3, 4, 11, 12, 13, 17, 18), CLÁSICO (8) and
 # APERTURA 2× (7) lost and are retired; their records stay. APERTURA (2) and
 # APERTURA 30 (6) go too: only FVG 15 / FVG 1H keep running.
+# 24-dic: FVG 1H (14) and FVG 1H DÍA (15) go too: only FVG 15 keeps running.
 
 # the bots' own strategies that are retired (e.g. [orbit] = APERTURA, Set up 2)
 retired: [orbit]                 # 26-oct: APERTURA (Set up 2) perdía
@@ -82,6 +83,7 @@ ghost:
 
   - id: zonas_1h
     setup: 14
+    retired: true              # 24-dic: perdió $51,791 en 2020-2026 (backtest)
     vs: 1                      # copia del Set up 1
     name: "FVG 1H"
     about: "La estrategia del Set up 1 en velas de 1 hora, de día y de noche. Stop y objetivo según el tamaño de las velas de 1 hora (más grandes), objetivo 3×, asegura a la mitad."
@@ -93,6 +95,7 @@ ghost:
 
   - id: zonas_1h_dia
     setup: 15
+    retired: true              # 24-dic: casi no gana: $9,720 en 7 años con caída de $29,147 (backtest)
     vs: 14                      # copia del Set up 14
     name: "FVG 1H DÍA"
     about: "FVG 1H solo de día: entradas de 9:30 a 15:30, todo cerrado a las 16:55."
