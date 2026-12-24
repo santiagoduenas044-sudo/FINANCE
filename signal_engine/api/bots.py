@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from ..data.holidays import entries_over
 from ..output.record import commission_per_trade
 from ..versions import (BOT_VERSIONS, MAIN_SETUP, STRATEGIES, current_version,
                         ghost_version_of, main_setup_label, orbit_version_of, version_name,
@@ -197,7 +198,8 @@ def ghost_card(runtime, now: pd.Timestamp, shadows_dir: Path | None = None) -> d
     inst = (getattr(runtime, "instrument_status", {}) or {}).get(sym)
     session = getattr(inst, "session", None)
     hm = now.strftime("%H:%M")
-    in_window = now.dayofweek < 5 and "09:30" <= hm < (cfg.ghost.last_entry_time or "15:30")
+    in_window = now.dayofweek < 5 and "09:30" <= hm < (cfg.ghost.last_entry_time or "15:30") \
+        and not entries_over(now)
     if status != "ONLINE":
         state = "paused" if status == "PAUSED" else "off"
     elif open_t:

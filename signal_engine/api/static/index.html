@@ -1068,7 +1068,7 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
 
     <!-- ═════════ 3 · BACKTEST ═════════ -->
     <section class="view" id="v-backtest">
-      <div class="subt" data-g="bt"><button type="button" data-p="res">Resultados</button><button type="button" data-p="new">Nueva prueba<span class="run" id="bt-run" hidden></span></button><button type="button" data-p="fo">Fondeo</button><button type="button" data-p="lab">Laboratorio</button></div>
+      <div class="subt" data-g="bt"><button type="button" data-p="res">Resultados</button><button type="button" data-p="new">Nueva prueba<span class="run" id="bt-run" hidden></span></button><button type="button" data-p="ac">Acciones</button><button type="button" data-p="fo">Fondeo</button><button type="button" data-p="lab">Laboratorio</button></div>
       <div data-pane="bt:new" class="panel mb">
         <div class="ph"><h2>Nueva prueba</h2><div class="gap"></div>
           <span class="pill"><span class="k">estado</span><span class="v" id="bt-state">—</span></span></div>
@@ -1100,6 +1100,18 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
           ✔ = gana en 2021–2023 Y en 2024–2026. "Riesgo fijo" usa los MNQ que caben en $300 de stop.
           "Escalado al precio": los límites en puntos crecen con el NQ (50 pts a 15,000 = 100 pts a 30,000).</p>
         <div class="pb" id="lab-wrap" hidden><pre class="report" id="lab-out"></pre></div>
+      </div>
+      <div data-pane="bt:ac">
+        <div class="panel mb"><div class="ph"><h2>FVG 15 en acciones</h2><div class="gap"></div><span class="foot" style="margin:0" id="ac-state">—</span></div>
+          <p class="foot" style="padding:0 18px;margin:14px 0">Las reglas del Set up 1 en acciones, comprando y vendiendo en corto. Entra de 10:15 a 15:00 y cierra todo a las 15:55. Es una prueba en papel: no manda órdenes.</p>
+          <div class="btform owner-only" style="padding:0 18px 8px">
+            <label>Capital $<input type="number" id="ac-cap" value="1000" min="50" step="50" inputmode="decimal" style="width:120px"></label>
+            <label>Apalancamiento<select id="ac-lev"><option value="1">1x (sin apalancar)</option><option value="2" selected>2x</option><option value="4">4x</option></select></label>
+            <label>Acciones<input type="text" id="ac-list" value="NVDA,TSLA,AMD,META,AMZN,AAPL,MSFT,GOOGL,AVGO,PLTR" autocapitalize="characters" style="width:min(330px,100%)"></label>
+            <button id="ac-go" type="button">Correr la prueba</button></div>
+          <label class="cochk owner-only" style="padding:0 18px 16px"><input type="checkbox" id="ac-short" checked> También en corto (ganar cuando baja)</label></div>
+        <div id="ac-res"></div>
+        <details class="codet" id="ac-wrap" hidden><summary>Ver el informe en texto</summary><pre class="report" id="ac-out"></pre></details>
       </div>
       <div data-pane="bt:fo">
         <div class="panel mb"><div class="ph"><h2>¿Pasaría una cuenta de Apex?</h2><div class="gap"></div>
@@ -2623,6 +2635,55 @@ for (const [id, k] of [["fo-price", "price"], ["fo-off", "off"], ["fo-act", "act
   if (!FO.d) return; foSave(`${FO.d.cuenta}.${k}`, e.target.value === "" ? null : e.target.value); paintFondeo(); });
 $("fo-acc").addEventListener("click", e => { const b = e.target.closest("button[data-a]"); if (b) foLoad(b.dataset.a); });
 document.querySelector('.subt[data-g="bt"]').addEventListener("click", e => { if (e.target.closest('[data-p="fo"]')) foLoad(); });
+// Acciones: FVG 15 on stocks
+const AC = { timer: 0, state: null };
+async function acLoad() {
+  try { acPaint((await api("/api/acciones/result")).result); }
+  catch (e) { $("ac-res").innerHTML = `<div class="panel mb"><div class="empty">No pude leer la prueba: ${esc(e.message)}</div></div>`; }
+}
+function acPaint(r) {
+  const box = $("ac-res"), d2 = v => v == null ? "—" : `${v < 0 ? "−" : "+"}$${num(Math.abs(v), Math.abs(v) < 100 ? 2 : 0)}`, pf = v => v == null ? "—" : num(v, 2);
+  if (!r) { box.innerHTML = `<div class="panel mb"><div class="empty">Todavía no hay prueba. Toca "Correr la prueba": tarda alrededor de un minuto.</div></div>`; return; }
+  const t = r.total, col = v => `class="num ${cls(v)}" style="text-align:right"`, R = `style="text-align:right"`;
+  if (!t.n) { box.innerHTML = `<div class="panel mb"><div class="empty">No hubo ningún trade con esas acciones.</div></div>`; return; }
+  const [a, b] = r.halves, row = (n, s) => `<tr><td style="color:var(--ink-1)">${n}</td><td class="num" ${R}>${s.n}</td><td class="num" ${R}>${s.won == null ? "—" : pct(s.won, 0)}</td><td class="num" ${R}>${pf(s.pf)}</td><td ${col(s.usd)}>${d2(s.usd)}</td></tr>`;
+  const tb = rows => `<table><thead><tr><th></th><th ${R}>Trades</th><th ${R}>Acierto</th><th ${R}>Factor</th><th ${R}>Resultado</th></tr></thead><tbody>${rows}</tbody></table>`;
+  box.innerHTML = `<div class="grid g-4 mb">${tile("Resultado", d2(t.usd), `${num(t.usd / r.capital * 100, 1)} % de ${usdP(r.capital)} · ${r.leverage}x`, t.usd >= 0 ? "good" : "critical")}
+      ${tile("Trades · acierto", `${t.n} · ${pct(t.won, 0)}`, `promedio ${d2(t.avg)} por trade`, "")}
+      ${tile("Factor", pf(t.pf), "ganado ÷ perdido", (t.pf ?? 9) >= 1 ? "good" : "critical")}
+      ${tile("Peor caída", d2(t.dd), `peor día ${d2(t.worst_day)}`, "critical")}</div>
+    <div class="panel mb"><div class="ph"><h2>Cómo fue</h2></div><div class="pb">${btEquitySvg(r.equity, `${r.days} días de mercado`, 1)}
+      <p class="foot">Hasta ${r.max_open} posiciones a la vez, de ${usdP(r.size)} cada una. Comprar las mismas acciones y no hacer nada, sin apalancar: <b>${d2(r.hold)}</b>.</p>
+      <p class="foot"><b>${r.days} días no alcanzan para confiar.</b> Sirve para ver cómo opera. Cada vez que la corres se guardan los días nuevos y la prueba crece.</p></div></div>
+    <div class="grid g-2 mb"><div class="panel"><div class="ph"><h2>Lo mismo con otro apalancamiento</h2></div><div class="pb tight scroll"><table><thead><tr><th></th><th ${R}>Resultado</th><th ${R}>Peor caída</th><th ${R}>Peor día</th></tr></thead><tbody>
+        ${r.leverages.map(x => `<tr><td style="color:var(--ink-1)">${x.x}x</td><td ${col(x.usd)}>${d2(x.usd)}</td><td class="num" ${R}>${d2(x.dd)}</td><td class="num" ${R}>${d2(x.worst_day)}</td></tr>`).join("")}</tbody></table></div></div>
+      <div class="panel"><div class="ph"><h2>Compras, cortos y mitades</h2></div><div class="pb tight scroll">${tb((r.sides.LONG.n ? row("Compras", r.sides.LONG) : "") + (r.sides.SHORT.n ? row("Cortos", r.sides.SHORT) : "") + row("Primera mitad", a) + row("Segunda mitad", b))}</div></div></div>
+    <div class="grid g-2 mb"><div class="panel"><div class="ph"><h2>Por acción</h2></div><div class="pb tight scroll">${tb(r.names.map(s => row(esc(s.name), s)).join(""))}</div></div>
+      <div class="panel"><div class="ph"><h2>Últimos trades</h2></div><div class="pb tight scroll" style="max-height:420px"><table><thead><tr><th>Entró</th><th>Acción</th><th>Lado</th><th>Salió por</th><th ${R}>$</th></tr></thead><tbody>
+        ${r.trades.map(x => `<tr><td class="num" style="white-space:nowrap">${esc(x.opened.slice(5, 16).replace("T", " "))}</td><td style="color:var(--ink-1)">${esc(x.ticker)}</td><td>${x.side === "LONG" ? "Compra" : "Corto"}</td><td>${{ entrada: "stop en la entrada", cierre: "cierre del día" }[x.why] || esc(x.why)}</td><td ${col(x.usd)}>${d2(x.usd)}</td></tr>`).join("")}</tbody></table></div></div></div>`;
+}
+async function acPoll() {
+  clearTimeout(AC.timer);
+  try {
+    const st = await api("/api/acciones/status"), was = AC.state;
+    AC.state = st.state;
+    $("ac-state").textContent = { idle: "sin correr", running: `corriendo… ${st.elapsed ?? 0} s`, done: "lista", failed: "falló: mira el informe" }[st.state] || st.state;
+    $("ac-go").disabled = st.state === "running";
+    if (st.text) { $("ac-wrap").hidden = false; $("ac-out").textContent = st.text; }
+    if (st.state === "failed") $("ac-wrap").open = true;
+    if (was === "running" && st.state === "done") acLoad();
+    if (st.state === "running") AC.timer = setTimeout(acPoll, 3000);
+  } catch (e) { $("ac-state").textContent = "⚠ " + e.message; if (AC.state === "running") AC.timer = setTimeout(acPoll, 6000); }
+}
+$("ac-go").onclick = async () => {
+  try {
+    await api("/api/acciones/run?" + new URLSearchParams({ capital: $("ac-cap").value || "1000", apalancamiento: $("ac-lev").value,
+      cortos: $("ac-short").checked, acciones: $("ac-list").value }), { method: "POST" });
+    acPoll();
+  } catch (e) { $("ac-state").textContent = "⚠ " + e.message; }
+};
+document.querySelector('.subt[data-g="bt"]').addEventListener("click", e => { if (e.target.closest('[data-p="ac"]')) { acLoad(); acPoll(); } });
+if (!document.querySelector('[data-pane="bt:ac"]').classList.contains("sub-off")) { acLoad(); acPoll(); }
 // every saved run, grouped by its dates: only the ones of the same period compare fairly
 const CMP = { net: ["Resultado", t => t.pts], avg: ["Por trade", t => t.pts / t.n], pf: ["Factor", t => t.pf ?? 99], wr: ["Acierto", t => t.wr],
   dd: ["Peor caída", t => -t.dd_pts], n: ["Trades", t => t.n] };

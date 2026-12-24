@@ -22,11 +22,13 @@ from pathlib import Path
 
 import pandas as pd
 
+from ..data.holidays import notice, special
 from ..ghost.levels import (MIN_TOUCHES, NEAR, NY, ROUND, Level,  # noqa: F401
                             day_parts, key_levels, turning_points)
 
 log = logging.getLogger(__name__)
 STATE = Path(__file__).resolve().parents[2] / "data_store" / "briefing.json"
+HOLIDAY_STATE = STATE.with_name("holiday_notice.json")
 
 
 def bias(parts: dict) -> tuple[str, list[str]]:
@@ -153,6 +155,8 @@ def due(now, state: Path = STATE) -> bool:
         return False
     t = pd.Timestamp(now)
     t = t.tz_convert(NY) if t.tzinfo else t.tz_localize(NY)
+    if (special(t) or ("",))[0] is None:            # closed all day: no plan
+        return False
     hour = os.environ.get("BOT_PLAN_HORA", "09:00").strip() or "09:00"
     if t.weekday() >= 5 or not (hour <= t.strftime("%H:%M") < "09:30"):
         return False
@@ -161,6 +165,20 @@ def due(now, state: Path = STATE) -> bool:
     except (OSError, ValueError):
         last = None
     return last != t.date().isoformat()
+
+
+def holiday_due(now, state: Path | None = None) -> tuple[str, str] | None:
+    """The short / closed day's message, from 8:00 to 12:00 ET, once."""
+    t = pd.Timestamp(now)
+    t = t.tz_convert(NY) if t.tzinfo else t.tz_localize(NY)
+    msg = notice(t)
+    if msg is None or not "08:00" <= t.strftime("%H:%M") < "12:00":
+        return None
+    try:
+        last = json.loads((state or HOLIDAY_STATE).read_text()).get("day")
+    except (OSError, ValueError):
+        last = None
+    return None if last == t.date().isoformat() else msg
 
 
 def mark_sent(now, state: Path = STATE) -> None:

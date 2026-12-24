@@ -23,6 +23,7 @@ from typing import Callable
 
 from ..config.schema import GhostConfig
 from ..data.context import AnalysisContext
+from ..data.holidays import entries_over
 from ..features.analyzer import MarketAnalysis
 from ..signals.models import NoTrade, Signal
 from .confluence import score_confluence
@@ -141,7 +142,8 @@ class GhostBrain:
             reasons.append(NoTradeReason.INVALID_SESSION)
         if outside_entry_hours(sig.timestamp.strftime("%H:%M"), cfg.entry_hours):
             reasons.append(NoTradeReason.INVALID_SESSION)
-        if entry_window_closed(sig.timestamp.strftime("%H:%M"), cfg.last_entry_time):
+        if entry_window_closed(sig.timestamp.strftime("%H:%M"), cfg.last_entry_time) \
+                or entries_over(sig.timestamp):
             reasons.append(NoTradeReason.TOO_LATE)
         if conflicting:
             reasons.append(NoTradeReason.CONFLICTING_SETUPS)

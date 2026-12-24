@@ -24,6 +24,7 @@ import pandas as pd
 
 from ..data.contracts import ContractRegistry
 from ..data.engine import DataEngine
+from ..data.holidays import FLAT as SHORT_FLAT, entries_over, is_short, must_be_flat
 from ..features.analyzer import LazyAnalysis
 from ..ghost.brain import SESSION_REOPEN, entry_window_closed
 from ..versions import current_version
@@ -454,6 +455,26 @@ class BotRuntime:
         except Exception as exc:  # noqa: BLE001
             log.warning("trade notification failed (%s)", type(exc).__name__)
 
+    def maybe_send_holiday(self, now: datetime | None = None) -> bool:
+        """The morning warning (8:00 ET) that today the market stops early or
+        does not open at all. Once a day. Never raises."""
+        if self.output_dispatcher is None:
+            return False
+        from ..output import briefing
+        now = now or datetime.now(timezone.utc)
+        try:
+            msg = briefing.holiday_due(now)
+            if msg is None:
+                return False
+            self.output_dispatcher.publish_note(
+                title=msg[0], text=msg[1], color=0xF1C40F,
+                key=f"holiday:{pd.Timestamp(now).tz_convert('America/New_York').date()}")
+            briefing.mark_sent(now, briefing.HOLIDAY_STATE)
+            return True
+        except Exception as exc:  # noqa: BLE001
+            log.warning("aviso de día corto falló (%s)", type(exc).__name__)
+            return False
+
     def maybe_send_briefing(self, now: datetime | None = None) -> bool:
         """The 9:00 ET plan of the day on Discord (output/briefing.py): key
         levels, the day's lean and the news. Once a weekday. Never raises."""
@@ -866,7 +887,8 @@ class BotRuntime:
         window, no open position, not cooling down, fresh data."""
         hhmm = ctx.decision_time.strftime("%H:%M")
         window_open = (ctx.session in gcfg.valid_sessions
-                       and not entry_window_closed(hhmm, gcfg.last_entry_time))
+                       and not entry_window_closed(hhmm, gcfg.last_entry_time)
+                       and not entries_over(ctx.decision_time))
         busy = (self.paper_tracker is not None and self.paper_tracker.has_open(symbol))
         cooling = bool(cooldown_check and cooldown_check(symbol)[0])
         day_done = self._day_block(ctx.decision_time) is not None
@@ -1001,7 +1023,7 @@ class BotRuntime:
             t = t.tz_localize("America/New_York") if t.tzinfo is None else \
                 t.tz_convert("America/New_York")
             hhmm = t.strftime("%H:%M")
-            close = self.data_engine.cfg.ghost.eod_close_time or "16:00"
+            close = SHORT_FLAT if is_short(t) else self.data_engine.cfg.ghost.eod_close_time or "16:00"
             day = trading_day(t)
             if not (close <= hhmm < "18:00") or self._record_sent == day:
                 return
@@ -1466,6 +1488,8 @@ def eod_due(session: str, bar_time, eod_close_time: str | None, *,
     that time until the 18:00 reopen — the overnight session is tradable —
     or on any bar of a later trading day than the position's entry, so a
     missed close bar can never carry a position past the daily halt."""
+    if must_be_flat(bar_time):                 # a holiday that stops at 13:00
+        return True
     if session == "RTH":
         return False
     if eod_close_time is None:

@@ -46,6 +46,7 @@ sys.path.insert(0, str(ROOT))
 from signal_engine.config.schema import DEFAULT_STRATEGY, EngineConfig  # noqa: E402
 from signal_engine.data.contracts import ContractRegistry  # noqa: E402
 from signal_engine.data.engine import DataEngine  # noqa: E402
+from signal_engine.data.holidays import FLAT as SHORT_FLAT, is_short  # noqa: E402
 from signal_engine.data.models import SESSION  # noqa: E402
 from signal_engine.data.providers.csv_provider import CsvProvider  # noqa: E402
 from signal_engine.ghost.brain import GhostBrain  # noqa: E402
@@ -478,6 +479,12 @@ def _events(tr, t, g, arr: _Arrays, i0: int):
             out = np.flatnonzero(arr.session[i0:end] != "RTH")
         if len(out):
             end = i0 + int(out[0])
+        day = arr.index[max(i0 - 1, 0)]
+        if is_short(day):                      # the 12:55 flat of a holiday
+            fh, fm = map(int, SHORT_FLAT.split(":"))
+            early = np.flatnonzero((arr.minute[i0:end] >= fh * 60 + fm) & (arr.minute[i0:end] < 18 * 60))
+            if len(early):
+                end = i0 + int(early[0])
     last = min(end, len(arr.index) - 1)
     timer = None
     if tr.time_exit_minutes:

@@ -32,6 +32,7 @@ from ..live.movers import MoversService
 from . import maintenance
 from .backtest import STRATEGY_INFO, BacktestError, BacktestManager
 from .lab import LabError, LabManager
+from .acciones import StocksManager
 from .portafolio import PortfolioError, PortfolioManager
 from .accounts import COOKIE, SESSION_DAYS, AccountError, Accounts, Throttle
 from .practice import PRACTICE_PATHS, PracticeKey, write_env_value
@@ -85,6 +86,7 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
     replay = ReplayData(backtests.root)
     lab = lab or LabManager(backtests.root, python=backtests.python)
     portfolio = PortfolioManager(backtests.root, python=backtests.python)
+    stocks = StocksManager(backtests.root, python=backtests.python)
     practice = PracticeKey(Path(backtests.root) / "data_store" / "practice_key")
     app.state.practice = practice
     restart_fn = restart_fn or maintenance.schedule_restart
@@ -753,6 +755,23 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
         except PortfolioError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
 
+    # -- FVG 15 on stocks (dashboard "Backtest" > Acciones), paper only ------ #
+    @app.get("/api/acciones/status")
+    def acciones_status() -> dict:
+        return stocks.status()
+
+    @app.get("/api/acciones/result")
+    def acciones_result() -> dict:
+        return {"result": stocks.result()}
+
+    @app.post("/api/acciones/run")
+    def acciones_run(capital: float = 1000.0, apalancamiento: float = 2.0, cortos: bool = True,
+                     acciones: str = "") -> dict:
+        try:
+            return stocks.start(capital=capital, apalancamiento=apalancamiento, cortos=cortos, acciones=acciones)
+        except PortfolioError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
     # -- Remote maintenance (dashboard "Sistema"): update + restart --------- #
     def _restart_block() -> str | None:
         if not supervised:
@@ -761,6 +780,8 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
             return "Hay un backtest corriendo: reiniciar lo cortaría. Espera a que termine."
         if portfolio.running():
             return "Se está probando el portafolio: reiniciar lo cortaría. Espera a que termine."
+        if stocks.running():
+            return "Se está probando el bot de acciones: reiniciar lo cortaría. Espera a que termine."
         if lab.running():
             return "El laboratorio está corriendo: reiniciar lo cortaría. Espera a que termine."
         return None
