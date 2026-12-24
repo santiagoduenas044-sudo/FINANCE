@@ -1,0 +1,361 @@
+"""The saved backtests as a PDF, easier to read than the dashboard's tables.
+
+First every set up side by side (each on its own line, never added together)
+and year by year; then one page per set up: its curve, its falls, each year,
+each month and each hour of entry. Built with matplotlib, like record_pdf.
+"""
+from __future__ import annotations
+
+import io
+import re
+from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from .record_pdf import BAD, GOOD, INK, INK2, INK3, NY, RULE, _ny, _usd
+
+LINE = "#2a62c9"                      # the curve: neither profit nor loss
+TINT_GOOD, TINT_BAD = (21, 128, 61), (220, 38, 38)
+L, R = 0.07, 0.93                     # page margins
+MONTHS = ("Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic")
+EXITS = {"TP1": "Objetivo", "TP2": "Objetivo", "STOP": "Stop o entrada asegurada",
+         "EOD": "Cierre del día", "INVALIDATION": "Invalidado", "EXPIRED": "Vencido"}
+FONTS = Path(__file__).with_name("fonts")
+
+
+# --------------------------------------------------------------------------- #
+# numbers
+# --------------------------------------------------------------------------- #
+def pick(runs: list[dict]) -> list[str]:
+    """The ids to compare: the newest run of each set up over the same dates.
+    Runs of the old engine only when there is nothing else. `runs` comes newest
+    first. A set up that trades at night starts a day before the others, so a
+    few days of difference are the same period."""
+    ok = [r for r in runs if (r.get("total") or {}).get("n") and (r.get("meta") or {}).get("start")]
+    new = [r for r in ok if (r["meta"].get("engine") or 1) >= 2]
+    ok = new or ok
+
+    def near(a, b):
+        return all(abs((pd.Timestamp(a["meta"][k]) - pd.Timestamp(b["meta"][k])).days) <= 7
+                   for k in ("start", "end")) and a["meta"].get("symbol") == b["meta"].get("symbol")
+    best: list[str] = []
+    for ref in ok:
+        seen, ids = set(), []
+        for r in ok:
+            if near(ref, r) and r["meta"].get("strategy") not in seen:
+                seen.add(r["meta"].get("strategy"))
+                ids.append(r["id"])
+        if len(ids) > len(best):
+            best = ids
+    return best
+
+
+def numbers(run: dict) -> dict:
+    """What the pages show of one run, in dollars of its position."""
+    m, t = run["meta"], run["total"]
+    pv = m.get("point_value") or 1.0
+    eq = pd.DataFrame(run["equity"])
+    when = pd.to_datetime(eq["t"], utc=True, format="ISO8601").dt.tz_convert(NY).dt.tz_localize(None)
+    cum = eq["cum_pts"].to_numpy(float) * pv
+    usd = pd.Series(np.diff(cum, prepend=0.0), index=pd.DatetimeIndex(when))
+    start, end = pd.Timestamp(m["start"]), pd.Timestamp(m["end"])
+    span = pd.period_range(start, end, freq="M")
+    by_month = usd.groupby(usd.index.to_period("M")).sum().reindex(span, fill_value=0.0)
+    peak = np.maximum.accumulate(np.maximum(cum, 0.0))
+    fall = cum - peak
+    low = int(fall.argmin())
+    top = int(np.flatnonzero(cum[:low + 1] == peak[low])[-1]) if (cum[:low + 1] == peak[low]).any() else 0
+    losing = streak = 0
+    for v in usd:
+        streak = streak + 1 if v <= 0 else 0
+        losing = max(losing, streak)
+    label, _, name = str(m.get("strategy") or "").partition(" · ")
+    contracts = re.match(r"\s*(\d+)\s*(\S+)", str(m.get("position") or ""))
+    return {"name": name or label, "label": label if name else "", "meta": m, "when": when, "cum": cum,
+            "fall": fall, "usd": usd, "total": float(cum[-1]), "n": t["n"], "wr": t["wr"], "pf": t.get("pf"),
+            "avg": float(cum[-1]) / t["n"], "dd": float(fall.min()),
+            "dd_from": when.iloc[top], "dd_to": when.iloc[low],
+            "month": float(cum[-1]) / max((end - start).days / 30.44, 1.0),
+            "last12": float(usd[usd.index > end + pd.Timedelta(days=1) - pd.DateOffset(years=1)].sum()),
+            "short": (end - start).days < 360,
+            "by_month": by_month, "by_year": by_month.groupby(by_month.index.year).sum(),
+            "months_up": float((by_month > 0).mean()), "losing": losing,
+            "hours": {h: s["pts"] * pv for h, s in (run.get("by_hour") or {}).items() if s},
+            "exits": run.get("exits") or {}, "old": (m.get("engine") or 1) < 2,
+            "contracts": (int(contracts[1]), contracts[2]) if contracts else None}
+
+
+# --------------------------------------------------------------------------- #
+# drawing
+# --------------------------------------------------------------------------- #
+def _pf(v) -> str:
+    return "—" if v is None or not np.isfinite(v) else f"{v:.2f}"
+
+
+def _k(v: float) -> str:
+    """Short dollars for small cells: +12.3k."""
+    a = abs(v)
+    s = "+" if v >= 0 else "−"
+    return "0" if a < 0.5 else f"{s}{a:,.0f}" if a < 1000 else f"{s}{a / 1000:.1f}k"
+
+
+def _col(v: float) -> str:
+    return GOOD if v > 0 else BAD if v < 0 else INK3
+
+
+def _date(d) -> str:
+    return f"{d.day} {MONTHS[d.month - 1].lower()} {d.year}"
+
+
+def _rule(fig, y, x0=L, x1=R, color=RULE, w=0.6):
+    from matplotlib.lines import Line2D
+    fig.add_artist(Line2D([x0, x1], [y, y], transform=fig.transFigure, color=color, linewidth=w))
+
+
+def _rect(fig, x, y, w, h, color):
+    from matplotlib.patches import Rectangle
+    fig.add_artist(Rectangle((x, y), w, h, transform=fig.transFigure, facecolor=color, linewidth=0))
+
+
+def _tint(v: float, top: float):
+    """A cell's background: the stronger the month, the stronger the color."""
+    if not v or not top:
+        return "#f5f6f8"
+    a = 0.08 + 0.42 * min(1.0, abs(v) / top)
+    return tuple((255 * (1 - a) + c * a) / 255 for c in (TINT_GOOD if v > 0 else TINT_BAD))
+
+
+def _head(fig, title, sub, tag=""):
+    fig.text(L, 0.945, title, fontsize=21, weight="bold", color=INK)
+    if tag:
+        fig.text(R, 0.945, tag, fontsize=11, color=INK3, ha="right")
+    fig.text(L, 0.924, sub, fontsize=9, color=INK2)
+
+
+def _foot(fig, page, made):
+    _rule(fig, 0.042)
+    fig.text(L, 0.026, f"Prueba con datos del pasado: no promete lo que viene · {made}", fontsize=7, color=INK3)
+    fig.text(R, 0.026, str(page), fontsize=8, color=INK3, ha="right")
+
+
+def _section(fig, y, title, note="", x=L):
+    fig.text(x, y, title, fontsize=11, weight="bold", color=INK)
+    if note:
+        fig.text(x, y - 0.0145, note, fontsize=7.5, color=INK3)
+
+
+def _axes(fig, box, money=True):
+    ax = fig.add_axes(box)
+    for s in ("top", "right", "left"):
+        ax.spines[s].set_visible(False)
+    ax.spines["bottom"].set_color(RULE)
+    ax.tick_params(colors=INK3, labelsize=7.5, length=0)
+    ax.set_axisbelow(True)
+    if money:
+        ax.grid(axis="y", color=RULE, linewidth=0.5)
+        ax.yaxis.set_major_formatter(lambda v, _p: "$0" if abs(v) < 1e-9 else
+                                     f"{'−' if v < 0 else ''}${abs(v) / 1000:,.0f}k" if abs(v) >= 1000
+                                     else f"{'−' if v < 0 else ''}${abs(v):,.0f}")
+    return ax
+
+
+def _bars(fig, box, labels, vals):
+    """Vertical bars from zero, green up and red down, each with its amount."""
+    ax = _axes(fig, box, money=False)
+    vals = [float(v) for v in vals]
+    ax.bar(range(len(vals)), vals, width=min(0.62, 0.09 * len(vals) + 0.1), color=[_col(v) for v in vals])
+    ax.axhline(0, color=INK3, linewidth=0.7)
+    ax.spines["bottom"].set_visible(False)
+    ax.set_yticks([])
+    ax.set_xticks(range(len(vals)), labels)
+    ax.set_xlim(-0.6, max(len(vals), 4) - 0.4)
+    big = max([abs(v) for v in vals] or [1.0]) or 1.0
+    lo, hi = min(0.0, *vals), max(0.0, *vals)
+    ax.set_ylim(lo - big * (0.24 if lo < 0 else 0.03), hi + big * 0.2)
+    size = 7.5 if len(vals) <= 9 else 5.2 if len(vals) > 14 else 6.5
+    for i, v in enumerate(vals):
+        ax.annotate(_k(v), (i, v), xytext=(0, 3 if v >= 0 else -3), textcoords="offset points",
+                    ha="center", va="bottom" if v >= 0 else "top", fontsize=size, color=INK2)
+
+
+def _compare(fig, S):
+    m = S[0]["meta"]
+    _head(fig, "Comparación de set ups",
+          f"{m['symbol']} · {_date(pd.Timestamp(m['start']))} al {_date(pd.Timestamp(m['end']))} · "
+          f"{m.get('position') or ''} · en dólares, con comisiones y deslizamiento")
+    x = {"bar": 0.30, "net": 0.485, "mon": 0.565, "l12": 0.665, "pf": 0.73, "wr": 0.79, "dd": 0.875, "n": R}
+    y = 0.885
+    for k, t in (("net", "Ganancia"), ("mon", "Por mes"), ("l12", "Últ. 12 meses"), ("pf", "Factor"),
+                 ("wr", "Acierto"), ("dd", "Peor caída"), ("n", "Trades")):
+        fig.text(x[k], y, t, fontsize=7.5, color=INK3, ha="right")
+    fig.text(L, y, "Set up", fontsize=7.5, color=INK3)
+    _rule(fig, y - 0.009, color=INK3)
+    top = max(abs(s["total"]) for s in S) or 1.0
+    step = min(0.036, 0.66 / len(S))
+    y -= 0.009
+    for s in S:
+        y -= step
+        mid = y + step * 0.47
+        fig.text(L, mid + 0.0015, s["name"], fontsize=9, weight="bold", color=INK)
+        fig.text(L, mid - 0.0105, s["label"], fontsize=7, color=INK3)
+        _rect(fig, x["bar"], mid, 0.10 * abs(s["total"]) / top, 0.008, _col(s["total"]))
+        for k, t, c, b in (("net", _usd(s["total"]), _col(s["total"]), True), ("mon", _usd(s["month"]), INK2, False),
+                           ("l12", "—" if s["short"] else _usd(s["last12"]), INK3 if s["short"] else _col(s["last12"]), False),
+                           ("pf", _pf(s["pf"]), INK, False), ("wr", f"{s['wr']:.0%}", INK2, False),
+                           ("dd", _usd(s["dd"]), INK2, False), ("n", f"{s['n']:,}", INK2, False)):
+            fig.text(x[k], mid - 0.002, t, fontsize=8.5, color=c, ha="right", weight="bold" if b else "normal")
+        _rule(fig, y)
+    y -= 0.03
+    _section(fig, y, "Cómo leerlo")
+    for a, b in (("Factor", "Dólares ganados por cada dólar perdido. Menos de 1.00 pierde; cerca de 1.00 casi no gana."),
+                 ("Peor caída", "Lo más que bajó desde su mejor momento. La cuenta tiene que poder aguantarla."),
+                 ("Últ. 12 meses", "Dice si todavía funciona, o si lo ganado viene de años anteriores."),
+                 ("Ojo", "No se suman: son versiones parecidas, y muchas veces ganan o pierden los mismos días.")):
+        y -= 0.02 if a != "Factor" else 0.022
+        fig.text(L, y, a, fontsize=8, weight="bold", color=INK2)
+        fig.text(L + 0.115, y, b, fontsize=8, color=INK2)
+
+
+def _years(fig, S):
+    _head(fig, "Año por año", "Ganancia de cada set up en cada año, en dólares · más color = más ganó o perdió")
+    years = sorted({y for s in S for y in s["by_year"].index})
+    top = max(abs(v) for s in S for v in s["by_year"]) or 1.0
+    x0, x1 = 0.29, R
+    w = (x1 - x0) / (len(years) + 1)
+    size = 8.5 if len(years) <= 8 else 6.5 if len(years) <= 12 else 5
+    y = 0.885
+    for i, yr in enumerate(years):
+        fig.text(x0 + w * (i + 0.5), y, str(yr), fontsize=size, color=INK3, ha="center")
+    fig.text(x1, y, "Años en +", fontsize=min(size, 7.5), color=INK3, ha="right")
+    step = min(0.036, 0.72 / len(S))
+    y -= 0.008
+    for s in S:
+        y -= step
+        mid = y + step * 0.47
+        fig.text(L, mid + 0.0015, s["name"], fontsize=9, weight="bold", color=INK)
+        fig.text(L, mid - 0.0105, s["label"], fontsize=7, color=INK3)
+        for i, yr in enumerate(years):
+            v = float(s["by_year"].get(yr, 0.0))
+            _rect(fig, x0 + w * i + 0.0015, y + 0.0012, w - 0.003, step - 0.0024, _tint(v, top))
+            fig.text(x0 + w * (i + 0.5), mid - 0.002, _k(v), fontsize=size, color=INK, ha="center")
+        fig.text(x1, mid - 0.002, f"{int((s['by_year'] > 0).sum())} de {len(s['by_year'])}", fontsize=8.5,
+                 color=INK2, ha="right")
+    ends = [pd.Timestamp(S[0]["meta"][k]) for k in ("start", "end")]
+    fig.text(L, y - 0.022, f"El primer año empieza el {_date(ends[0])} y el último llega hasta el {_date(ends[1])}.",
+             fontsize=7.5, color=INK3)
+
+
+def _one(fig, s):
+    m = s["meta"]
+    _head(fig, s["name"], f"{m['symbol']} · {_date(pd.Timestamp(m['start']))} al {_date(pd.Timestamp(m['end']))} · "
+          f"{m.get('position') or ''} · con comisiones y deslizamiento", s["label"])
+    if s["old"]:
+        fig.text(L, 0.906, "Prueba vieja: cerraba a las 16:00 y no a las 16:55. Repítela para un resultado correcto.",
+                 fontsize=8.5, weight="bold", color=BAD)
+    fig.text(L, 0.862, _usd(s["total"]), fontsize=32, weight="bold", color=_col(s["total"]))
+    extra = f"{_usd(s['month'])} al mes en promedio"
+    if s["contracts"] and s["contracts"][0] > 1:
+        n, what = s["contracts"]
+        extra += f" · con 1 {what}: {_usd(s['total'] / n)} en total y {_usd(s['dd'] / n)} de peor caída"
+    fig.text(L, 0.843, extra, fontsize=9, color=INK2)
+    tiles = (("Factor", _pf(s["pf"])), ("Acierto", f"{s['wr']:.0%}"), ("Por trade", _usd(s["avg"])),
+             ("Trades", f"{s['n']:,}"), ("Peor caída", _usd(s["dd"])),
+             ("Últ. 12 meses", "—" if s["short"] else _usd(s["last12"])),
+             ("Meses en +", f"{s['months_up']:.0%}"))
+    w = (R - L) / len(tiles)
+    _rule(fig, 0.829)
+    for i, (k, v) in enumerate(tiles):
+        fig.text(L + w * i, 0.812, k, fontsize=7.5, color=INK3)
+        fig.text(L + w * i, 0.793, v, fontsize=12.5, weight="bold", color=INK)
+    _rule(fig, 0.782)
+
+    _section(fig, 0.76, "Cómo creció")
+    ax = _axes(fig, [0.115, 0.605, R - 0.115, 0.145])
+    t0 = pd.Timestamp(m["start"])
+    x, c = [t0, *s["when"]], np.r_[0.0, s["cum"]]
+    ax.axhline(0, color=INK3, linewidth=0.7)
+    ax.plot(x, c, color=LINE, linewidth=1.5)
+    ax.set_xlim(t0, max(x[-1], t0 + pd.Timedelta(days=1)))
+    ax.set_xticklabels([])
+    _section(fig, 0.585, "Cuánto estuvo por debajo de su mejor momento",
+             f"La peor caída fue de {_date(s['dd_from'])} a {_date(s['dd_to'])}. "
+             f"Más trades seguidos sin ganar: {s['losing']}.")
+    ax2 = _axes(fig, [0.115, 0.49, R - 0.115, 0.07])
+    ax2.fill_between(x, np.r_[0.0, s["fall"]], 0, color=BAD, alpha=0.3, linewidth=0, step="post")
+    ax2.set_xlim(ax.get_xlim())
+    ax2.set_ylim(min(s["fall"].min() * 1.05, -1), 0)
+    ax2.locator_params(axis="y", nbins=3)
+    from matplotlib.dates import AutoDateLocator, DateFormatter
+    if (x[-1] - t0).days > 800:
+        from matplotlib.dates import YearLocator
+        ax2.xaxis.set_major_locator(YearLocator())
+        ax2.xaxis.set_major_formatter(DateFormatter("%Y"))
+    else:
+        loc = AutoDateLocator(maxticks=8)
+        ax2.xaxis.set_major_locator(loc)
+        ax2.xaxis.set_major_formatter(DateFormatter("%d/%m/%y"))
+    ax2.xaxis.grid(False)
+
+    _section(fig, 0.45, "Por año")
+    yrs = s["by_year"]
+    _bars(fig, [L, 0.33, 0.40, 0.105], [str(y) if len(yrs) < 9 else f"'{y % 100:02d}" for y in yrs.index], yrs)
+    _section(fig, 0.45, "Por hora de entrada (Nueva York)", x=0.53)
+    _bars(fig, [0.53, 0.33, 0.40, 0.105], [h[:2].lstrip("0") or "0" for h in s["hours"]], s["hours"].values())
+
+    _section(fig, 0.295, "Mes por mes")
+    bm = s["by_month"]
+    years = sorted(set(bm.index.year))[-18:]
+    top = float(np.percentile(bm.abs(), 95)) or 1.0
+    x0, w = 0.115, (R - 0.115) / 13
+    y = 0.277
+    for i, name in enumerate([*MONTHS, "Año"]):
+        fig.text(x0 + w * (i + 0.5), y, name, fontsize=7.5, color=INK3, ha="center")
+    step = min(0.0225, 0.172 / len(years))
+    size = 7.5 if step > 0.015 else 6
+    y -= 0.007
+    for yr in years:
+        y -= step
+        fig.text(L, y + step * 0.3, str(yr), fontsize=size, color=INK2)
+        for i in range(12):
+            p = pd.Period(year=yr, month=i + 1, freq="M")
+            if p in bm.index:
+                v = float(bm[p])
+                _rect(fig, x0 + w * i + 0.001, y + 0.0008, w - 0.002, step - 0.0016, _tint(v, top))
+                fig.text(x0 + w * (i + 0.5), y + step * 0.3, _k(v), fontsize=size, color=INK, ha="center")
+        v = float(yrs[yr])
+        fig.text(x0 + w * 12.5, y + step * 0.3, _k(v), fontsize=size, weight="bold", color=_col(v), ha="center")
+    total = sum(s["exits"].values()) or 1
+    parts: dict[str, int] = {}
+    for k, n in s["exits"].items():
+        parts[EXITS.get(k, k)] = parts.get(EXITS.get(k, k), 0) + n
+    fig.text(L, 0.062, "Cómo cerraron:  " + "  ·  ".join(
+        f"{k} {n / total:.0%}" for k, n in sorted(parts.items(), key=lambda kv: -kv[1])), fontsize=8.5, color=INK2)
+
+
+def build_backtest_pdf(runs: list[dict], now=None) -> bytes:
+    """`runs`: full saved runs (BacktestManager.get). One alone gives its page;
+    several give the comparison first, from the one that made most to least."""
+    import matplotlib
+    from matplotlib import font_manager
+    from matplotlib.backends.backend_pdf import PdfPages
+    from matplotlib.figure import Figure
+    S = sorted((numbers(r) for r in runs if r.get("equity")), key=lambda s: -s["total"])
+    if not S:
+        raise ValueError("Esa prueba no tiene trades.")
+    for f in FONTS.glob("*.ttf"):
+        font_manager.fontManager.addfont(str(f))
+    made = f"generado el {_ny(now or datetime.now().astimezone()):%d-%m-%Y %H:%M} ET"
+    pages = [*([(_compare, S), (_years, S)] if len(S) > 1 else []), *((_one, s) for s in S)]
+    buf = io.BytesIO()
+    # "$" is money, not math; 42 embeds the letters so any phone shows them
+    with matplotlib.rc_context({"text.parse_math": False, "pdf.fonttype": 42,
+                                "font.family": ["Geist PDF", "DejaVu Sans"]}), \
+            PdfPages(buf, metadata={"Title": "Backtest de los set ups", "Author": "GHOST"}) as pdf:
+        for i, (draw, what) in enumerate(pages, 1):
+            fig = Figure(figsize=(8.27, 11.69))          # A4
+            draw(fig, what)
+            _foot(fig, i, made)
+            pdf.savefig(fig)
+    return buf.getvalue()

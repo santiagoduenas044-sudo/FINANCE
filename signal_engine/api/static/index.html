@@ -1116,10 +1116,12 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
             <b>Apex no permite bots automáticos en cuentas aprobadas</b>: tendrías que poner tú las órdenes.</p></div>
       </div>
       <div data-pane="bt:res">
-      <div class="panel mb"><div class="ph"><h2>Compara tus pruebas</h2><div class="gap"></div><span class="foot" style="margin:0" id="bt-cnt"></span></div>
+      <div class="panel mb"><div class="ph"><h2>Compara tus pruebas</h2><div class="gap"></div><span class="foot" style="margin:0" id="bt-cnt"></span>
+        <button type="button" class="pdfbtn" id="bt-pdf-all" title="Todos los set ups, en PDF">Descargar PDF</button></div>
         <div class="pb tight scroll" id="bt-compare" style="max-height:560px"></div></div>
       <div class="panel mb">
-        <div class="ph"><h2 id="bt-title">Detalle</h2></div>
+        <div class="ph"><h2 id="bt-title">Detalle</h2><div class="gap"></div>
+          <button type="button" class="pdfbtn" id="bt-pdf-one" title="Esta prueba, en PDF">PDF</button></div>
         <div class="pb" id="bt-head"></div>
         <div class="pb" style="display:flex;gap:8px;flex-wrap:wrap;padding-top:0">
           <button class="pbtn" id="bt-rep-fondeo" type="button">Calculadora de fondeo</button>
@@ -2561,6 +2563,7 @@ $("bt-rep-filters").onclick = () => btReport("filters");
 $("bt-rep-fondeo").onclick = () => btReport("fondeo");
 
 async function btSelect(id) {
+  if (id !== BT.sel) btPdfReset();
   BT.sel = id;
   $("bt-report-wrap").hidden = true;
   try { BT.data = await api("/api/backtest/runs/" + encodeURIComponent(id)); } catch { BT.data = null; }
@@ -3672,7 +3675,6 @@ function fundedLine(fo) {
 // On an iPhone/iPad opened from the home screen a "download" link does nothing,
 // so there the button turns into "Abrir / guardar el PDF": a second tap (a fresh
 // gesture, which iOS requires) opens the share sheet (Guardar en Archivos…).
-let pdfReady = null;
 const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 async function openPdf(file) {
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -3683,27 +3685,36 @@ async function openPdf(file) {
   if (!window.open(url, "_blank")) location.href = url;   // the PDF viewer, with its own share button
   setTimeout(() => URL.revokeObjectURL(url), 120000);
 }
-$("j-pdf").addEventListener("click", async e => {
-  const b = e.currentTarget, was = "PDF";
-  if (pdfReady) { const f = pdfReady; pdfReady = null; b.textContent = was; await openPdf(f); return; }
-  b.disabled = true; b.textContent = "Preparando PDF…";
-  try {
-    const r = await api("/api/record.pdf", { raw: true });
-    const name = `record-set-ups-${fmtDate.format(new Date())}.pdf`;
-    const file = new File([await r.blob()], name, { type: "application/pdf" });
-    if (IOS) {
-      pdfReady = file;
-      b.textContent = "Abrir / guardar el PDF";
-    } else {
-      const url = URL.createObjectURL(file);
-      const a = Object.assign(document.createElement("a"), { href: url, download: name });
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-      b.textContent = was;
-    }
-  } catch (err) { b.textContent = "⚠ No se pudo: " + err.message; setTimeout(() => (b.textContent = was), 6000); }
-  b.disabled = false;
-});
+// path() and name() are read at the tap, so the button follows what is on screen
+function pdfButton(id, path, name) {
+  const b = $(id), was = b.textContent;
+  let ready = null, readyFor = null;
+  b.addEventListener("click", async () => {
+    const url = path();
+    if (ready && readyFor === url) { const f = ready; ready = null; b.textContent = was; await openPdf(f); return; }
+    ready = null; b.disabled = true; b.textContent = "Preparando PDF…";
+    try {
+      const r = await api(url, { raw: true });
+      const file = new File([await r.blob()], name(), { type: "application/pdf" });
+      if (IOS) {
+        ready = file; readyFor = url;
+        b.textContent = "Abrir / guardar el PDF";
+      } else {
+        const u = URL.createObjectURL(file);
+        const a = Object.assign(document.createElement("a"), { href: u, download: file.name });
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(u), 60000);
+        b.textContent = was;
+      }
+    } catch (err) { b.textContent = "⚠ No se pudo: " + err.message; setTimeout(() => (b.textContent = was), 6000); }
+    b.disabled = false;
+  });
+  return () => { if (ready) { ready = null; b.textContent = was; } };     // what is on screen changed
+}
+pdfButton("j-pdf", () => "/api/record.pdf", () => `record-set-ups-${fmtDate.format(new Date())}.pdf`);
+pdfButton("bt-pdf-all", () => "/api/backtest/pdf", () => `backtest-set-ups-${fmtDate.format(new Date())}.pdf`);
+const btPdfReset = pdfButton("bt-pdf-one", () => "/api/backtest/pdf?run=" + encodeURIComponent(BT.sel || ""),
+  () => `backtest-${String(BT.data?.meta?.strategy || BT.sel).split(" · ")[0].toLowerCase().replace(/[^a-z0-9]+/g, "-")}.pdf`);
 function jStats(T) {
   const n = T.length, v = T.reduce((s, t) => s + (t.net_usd || 0), 0);
   const W = T.filter(t => (t.net_usd || 0) > 0), L = T.filter(t => (t.net_usd || 0) < 0);

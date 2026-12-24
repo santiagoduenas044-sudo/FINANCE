@@ -694,6 +694,26 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
                 "discount": calc.DISCOUNT, "luck": calc.by_luck(calc.ACCOUNTS[cuenta]),
                 **calc.ACCOUNTS[cuenta], "old": bool(runs) and not new, "rows": rows}
 
+    @app.get("/api/backtest/pdf")
+    def backtest_pdf(run: str | None = None) -> Response:
+        """One saved run as a PDF, or (no `run`) every set up compared."""
+        from ..output.backtest_pdf import build_backtest_pdf, pick
+        try:
+            ids = [run] if run else pick(backtests.runs())
+            if not ids:
+                raise BacktestError("Todavía no hay pruebas guardadas.")
+            data = [backtests.get(i) for i in ids]
+        except BacktestError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        try:
+            pdf = build_backtest_pdf(data)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        name = f"backtest-{run}" if run else "backtest-set-ups"
+        return Response(pdf, media_type="application/pdf", headers={
+            "Content-Disposition": f'attachment; filename="{name}.pdf"',
+            "Cache-Control": "no-store"})
+
     @app.get("/api/backtest/runs/{run_id}/report")
     def backtest_report(run_id: str, kind: str = "summary") -> dict:
         try:
