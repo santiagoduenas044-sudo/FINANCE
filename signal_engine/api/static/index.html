@@ -1085,7 +1085,7 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
 
     <!-- ═════════ 3 · BACKTEST ═════════ -->
     <section class="view" id="v-backtest">
-      <div class="subt" data-g="bt"><button type="button" data-p="res">Resultados</button><button type="button" data-p="new">Nueva prueba<span class="run" id="bt-run" hidden></span></button><button type="button" data-p="hr">Horas</button><button type="button" data-p="ac">Acciones</button><button type="button" data-p="fo">Fondeo</button><button type="button" data-p="lab">Laboratorio</button></div>
+      <div class="subt" data-g="bt"><button type="button" data-p="res">Resultados</button><button type="button" data-p="new">Nueva prueba<span class="run" id="bt-run" hidden></span></button><button type="button" data-p="hr">Cuándo ganan</button><button type="button" data-p="ac">Acciones</button><button type="button" data-p="fo">Fondeo</button><button type="button" data-p="lab">Laboratorio</button></div>
       <div data-pane="bt:new" class="panel mb">
         <div class="ph"><h2>Nueva prueba</h2><div class="gap"></div>
           <span class="pill"><span class="k">estado</span><span class="v" id="bt-state">—</span></span></div>
@@ -1119,8 +1119,9 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
         <div class="pb" id="lab-wrap" hidden><pre class="report" id="lab-out"></pre></div>
       </div>
       <div data-pane="bt:hr">
-        <div class="panel mb"><div class="ph"><h2>¿A qué hora ganan?</h2><div class="gap"></div><span class="foot" style="margin:0" id="hr-when"></span></div>
-          <p class="foot" style="padding:0 18px;margin:14px 0">Dólares según la hora de entrada (Nueva York). 10h es de 10:00 a 10:59. Toca un set up para verlo año por año.</p>
+        <div class="panel mb"><div class="ph"><h2>¿Cuándo ganan?</h2><div class="gap"></div><span class="foot" style="margin:0" id="hr-when"></span></div>
+          <div style="padding:14px 18px 0;overflow-x:auto"><div class="seg" id="hr-cut" role="group" aria-label="Separar por"></div></div>
+          <p class="foot" id="hr-note" style="padding:0 18px;margin:12px 0"></p>
           <div class="pb tight scroll" id="hr-all" style="max-height:none"></div></div>
         <div class="panel mb" id="hr-one" hidden></div>
       </div>
@@ -1152,7 +1153,7 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
       </div>
       <div data-pane="bt:res">
       <div class="panel mb"><div class="ph"><h2>Compara tus pruebas</h2><div class="gap"></div><span class="foot" style="margin:0" id="bt-cnt"></span>
-        <button type="button" class="pdfbtn" id="bt-pdf-all" title="Todos los set ups, en PDF">Descargar PDF</button></div>
+        <button type="button" class="pdfbtn" id="bt-pdf-all" title="Todos los set ups con las fechas de la prueba elegida, en PDF">Descargar PDF</button></div>
         <div class="pb tight scroll" id="bt-compare" style="max-height:560px"></div></div>
       <div class="panel mb">
         <div class="ph"><h2 id="bt-title">Detalle</h2><div class="gap"></div>
@@ -2598,7 +2599,7 @@ $("bt-rep-filters").onclick = () => btReport("filters");
 $("bt-rep-fondeo").onclick = () => btReport("fondeo");
 
 async function btSelect(id) {
-  if (id !== BT.sel) btPdfReset();
+  if (id !== BT.sel) { btPdfReset(); btPdfAll(); }
   BT.sel = id;
   $("bt-report-wrap").hidden = true;
   try { BT.data = await api("/api/backtest/runs/" + encodeURIComponent(id)); } catch { BT.data = null; }
@@ -2658,34 +2659,46 @@ for (const [id, k] of [["fo-price", "price"], ["fo-off", "off"], ["fo-act", "act
   if (!FO.d) return; foSave(`${FO.d.cuenta}.${k}`, e.target.value === "" ? null : e.target.value); paintFondeo(); });
 $("fo-acc").addEventListener("click", e => { const b = e.target.closest("button[data-a]"); if (b) foLoad(b.dataset.a); });
 document.querySelector('.subt[data-g="bt"]').addEventListener("click", e => { if (e.target.closest('[data-p="fo"]')) foLoad(); });
-// Horas: dollars by entry hour, all set ups and one by year
-const HR = { d: null, sel: null };
+// When each set up wins: by hour, weekday, side, movement and target
+const HR = { d: null, sel: null, cut: "hora" };
+const HR_NOTE = { hora: "Según la hora de entrada (Nueva York). 10h es de 10:00 a 10:59.", dia: "Según el día de la semana.", lado: "Compras contra ventas.",
+  movimiento: "Según cuánto se movía el mercado al entrar: tres grupos con la misma cantidad de trades.",
+  objetivo: "Las mismas entradas con el objetivo a 1, 1.5, 2… veces el stop. Plan es como opera hoy. No cuenta que, al salir antes, el bot quedaría libre para otro trade." };
 async function hrLoad() {
   if (!HR.d) $("hr-all").innerHTML = `<div class="empty">Cargando…</div>`;
-  try { HR.d = (await api("/api/backtest/hours")).rows; hrPaint(); }
+  try { HR.d = await api("/api/backtest/cuando" + (BT.sel ? "?like=" + encodeURIComponent(BT.sel) : "")); hrPaint(); }
   catch (e) { $("hr-all").innerHTML = `<div class="empty">No pude leer las pruebas: ${esc(e.message)}</div>`; }
 }
-function hrTable(rows, cols, first) {                 // rows: {k, name, small, v: {hour: [usd, n]}}
+function hrTable(rows, cols, first) {                 // rows: {k, name, small, v: {column: [usd, n]}}
   const top = Math.max(1, ...rows.flatMap(r => Object.values(r.v).map(x => Math.abs(x[0]))));
-  return `<table class="hrt"><thead><tr><th>${first}</th>${cols.map(h => `<th>${h}h</th>`).join("")}<th>En +</th></tr></thead><tbody>${rows.map(r => `<tr ${r.k != null ? `class="go ${r.k === HR.sel ? "on" : ""}" data-k="${esc(r.k)}" tabindex="0"` : ""}><td class="nm">${esc(r.name)}${r.small ? `<small>${esc(r.small)}</small>` : ""}</td>${cols.map(h => { const x = r.v[h];
-    return x ? `<td title="${x[1] ?? "?"} trades" style="background:color-mix(in srgb, var(${x[0] >= 0 ? "--good" : "--critical"}) ${Math.round(6 + 44 * Math.min(1, Math.abs(x[0]) / top))}%, transparent)">${usdK(x[0])}</td>` : "<td></td>"; }).join("")}<td>${Object.values(r.v).filter(x => x[0] > 0).length}/${Object.keys(r.v).length}</td></tr>`).join("")}</tbody></table>`;
+  return `<table class="hrt"><thead><tr><th>${first}</th>${cols.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr ${r.k != null ? `class="go ${r.k === HR.sel ? "on" : ""}" data-k="${esc(r.k)}" tabindex="0"` : ""}><td class="nm">${esc(r.name)}${r.small ? `<small>${esc(r.small)}</small>` : ""}</td>${cols.map(h => { const x = r.v[h];
+    return x ? `<td title="${x[1] ?? "?"} trades" style="background:color-mix(in srgb, var(${x[0] >= 0 ? "--good" : "--critical"}) ${Math.round(6 + 44 * Math.min(1, Math.abs(x[0]) / top))}%, transparent)">${usdK(x[0])}</td>` : "<td></td>"; }).join("")}</tr>`).join("")}</tbody></table>`;
 }
 function hrPaint() {
-  const D = HR.d;
-  if (!D.length) { $("hr-all").innerHTML = `<div class="empty">Primero corre un set up en "Nueva prueba".</div>`; $("hr-one").hidden = true; return; }
-  $("hr-when").textContent = `${D[0].start} → ${D[0].end}`;
-  const hrs = rs => [...new Set(rs.flatMap(v => Object.keys(v).map(Number)))].sort((a, b) => a - b);
-  $("hr-all").innerHTML = hrTable(D.map(r => ({ k: r.label || r.name, name: r.name, small: r.label, v: r.all })), hrs(D.map(r => r.all)), "Set up");
-  const s = D.find(r => (r.label || r.name) === HR.sel), box = $("hr-one");
+  const c = HR.cut, box = $("hr-one"), all = HR.d.rows;
+  $("hr-cut").innerHTML = Object.entries(HR.d.cuts).map(([k, n]) => `<button type="button" data-c="${k}" aria-pressed="${k === c}">${esc(n)}</button>`).join("");
+  $("hr-note").textContent = HR_NOTE[c] + " Toca un set up para verlo año por año.";
+  $("hr-when").textContent = all.length ? `${all[0].start} → ${all[0].end}` : "";
+  let D = all.filter(r => r.cuts[c]);
+  if (c === "hora" && D.some(r => r.cuts[c].cols.length <= 9)) D = D.filter(r => r.cuts[c].cols.length <= 9);
+  if (!D.length) { box.hidden = true; $("hr-all").innerHTML = `<div class="empty">${!all.length ? 'Primero corre un set up en "Nueva prueba".' : c === "movimiento" ? "Falta el precio de esos días: repite la prueba." : "Esta prueba no guardó ese dato. Repítela en \"Nueva prueba\"."}</div>`; return; }
+  let cols = [...new Set(D.flatMap(r => r.cuts[c].cols))];
+  if (c === "hora") cols.sort((a, b) => parseInt(a) - parseInt(b));
+  $("hr-all").innerHTML = hrTable(D.map(r => ({ k: r.label || r.name, name: r.name, small: r.label, v: r.cuts[c].all })), cols, "Set up");
+  const s = D.find(r => (r.label || r.name) === HR.sel);
   box.hidden = !s; if (!s) return;
-  const Y = s.years && Object.keys(s.years).sort();
-  box.innerHTML = `<div class="ph"><h2>${esc(s.name)}, cada hora por año</h2></div>` + (Y ? (() => { const cols = hrs(Object.values(s.years)),
-      win = cols.map(h => [h, Y.filter(y => s.years[y][h]?.[0] > 0).length, Y.filter(y => s.years[y][h]).length]).filter(x => x[2] > 1);
-      const good = win.filter(x => x[1] / x[2] >= .8).map(x => `${x[0]}h (${x[1]} de ${x[2]} años)`), bad = win.filter(x => x[1] / x[2] <= .2).map(x => `${x[0]}h (${x[1]} de ${x[2]})`);
-      return `<div class="pb tight scroll" style="max-height:none">${hrTable(Y.map(y => ({ name: y, v: s.years[y] })), cols, "Año")}</div>
-      <p class="foot" style="padding:0 18px 16px">${good.length ? `<b>Ganan casi todos los años:</b> ${good.join(", ")}. ` : "Ninguna hora gana en casi todos los años. "}${bad.length ? `<b>Pierden casi siempre:</b> ${bad.join(", ")}. ` : ""}Las demás cambian de un año a otro.</p>`; })()
-    : `<div class="empty">Esta prueba no guardó la hora de cada trade. Repítela en "Nueva prueba" para verla por año.</div>`);
+  const t = s.cuts[c], Y = t.years && Object.keys(t.years).sort();
+  box.innerHTML = `<div class="ph"><h2>${esc(s.name)}, año por año</h2></div>` + (Y ? (() => {
+      const say = c === "objetivo"
+        ? (() => { const best = t.cols.slice(1).map(k => [k, Y.filter(y => (t.years[y][k]?.[0] ?? -1e9) > (t.years[y][t.cols[0]]?.[0] ?? 0)).length, t.all[k][0] - t.all[t.cols[0]][0]]).sort((a, b) => b[2] - a[2])[0];
+            return best && best[2] > 0 ? `El mejor fue <b>${best[0]}</b>: ${usd0(best[2])} contra el plan de hoy, y le ganó en <b>${best[1]} de ${Y.length} años</b>.` : "Ningún otro objetivo ganó más que el plan de hoy."; })()
+        : (() => { const w = t.cols.map(k => [k, Y.filter(y => t.years[y][k]?.[0] > 0).length, Y.filter(y => t.years[y][k]).length]).filter(x => x[2] > 1), f = x => `${x[0]} (${x[1]} de ${x[2]} años)`;
+            const good = w.filter(x => x[1] / x[2] >= .8).map(f), bad = w.filter(x => x[1] / x[2] <= .2).map(f);
+            return (good.length ? `<b>Gana casi todos los años:</b> ${good.join(", ")}. ` : "Nada gana en casi todos los años. ") + (bad.length ? `<b>Pierde casi siempre:</b> ${bad.join(", ")}. ` : "") + "Lo demás cambia de un año a otro."; })();
+      return `<div class="pb tight scroll" style="max-height:none">${hrTable(Y.map(y => ({ name: y, v: t.years[y] })), t.cols, "Año")}</div><p class="foot" style="padding:0 18px 16px">${say}</p>`; })()
+    : `<div class="empty">Esta prueba solo guardó el total. Repítela en "Nueva prueba" para verla por año.</div>`);
 }
+$("hr-cut").addEventListener("click", e => { const b = e.target.closest("button[data-c]"); if (b) { HR.cut = b.dataset.c; hrPaint(); } });
 $("hr-all").addEventListener("click", e => { const r = e.target.closest("tr[data-k]"); if (r) { HR.sel = HR.sel === r.dataset.k ? null : r.dataset.k; hrPaint(); if (HR.sel) $("hr-one").scrollIntoView({ behavior: "smooth", block: "nearest" }); } });
 document.querySelector('.subt[data-g="bt"]').addEventListener("click", e => { if (e.target.closest('[data-p="hr"]')) hrLoad(); });
 if (!document.querySelector('[data-pane="bt:hr"]').classList.contains("sub-off")) hrLoad();
@@ -3869,7 +3882,8 @@ function pdfButton(id, path, name) {
   return () => { if (ready) { ready = null; b.textContent = was; } };     // what is on screen changed
 }
 pdfButton("j-pdf", () => "/api/record.pdf", () => `record-set-ups-${fmtDate.format(new Date())}.pdf`);
-pdfButton("bt-pdf-all", () => "/api/backtest/pdf", () => `backtest-set-ups-${fmtDate.format(new Date())}.pdf`);
+const btPdfAll = pdfButton("bt-pdf-all", () => "/api/backtest/pdf" + (BT.sel ? "?like=" + encodeURIComponent(BT.sel) : ""),
+  () => `backtest-set-ups-${BT.data?.meta ? BT.data.meta.start + "-a-" + BT.data.meta.end : fmtDate.format(new Date())}.pdf`);
 const btPdfReset = pdfButton("bt-pdf-one", () => "/api/backtest/pdf?run=" + encodeURIComponent(BT.sel || ""),
   () => `backtest-${String(BT.data?.meta?.strategy || BT.sel).split(" · ")[0].toLowerCase().replace(/[^a-z0-9]+/g, "-")}.pdf`);
 function jStats(T) {

@@ -60,16 +60,47 @@ def test_pdf_endpoint(tmp_path):
         assert r.status_code == 200 and r.content.startswith(b"%PDF")
         assert "attachment" in r.headers["content-disposition"]
     assert c.get("/api/backtest/pdf?run=nope").status_code == 404
-    rows = c.get("/api/backtest/hours").json()["rows"]
-    assert [x["label"] for x in rows] == ["Set up 1", "Set up 5"] and rows[0]["years"] is None
+    _csv(mgr.dir / "x1.shadow.csv")
+    d = c.get("/api/backtest/cuando?like=x2").json()
+    by = {x["label"]: x["cuts"] for x in d["rows"]}
+    assert set(by["Set up 1"]) == set(d["cuts"]) and by["Set up 5"]["hora"]["years"] is None
+    assert c.get("/api/backtest/pdf?like=x1").status_code == 200
 
 
-def test_hours_by_year_need_the_entry_time():
-    from signal_engine.output.backtest_pdf import hours_of
-    r = _run([10, -5, -20, 30])
-    assert hours_of(r)["years"] is None and hours_of(r)["all"] == {11: [150.0, None]}
-    ins = ["2024-03-01T10:15:00-05:00", "2024-07-01T14:15:00+00:00", "2024-08-01T13:00:00-04:00", "2025-03-03T10:45:00-05:00"]
-    for e, t in zip(r["equity"], ins):
-        e["in"] = t
-    assert hours_of(r)["years"] == {2024: {10: [50.0, 2], 13: [-200.0, 1]}, 2025: {10: [300.0, 1]}}
-    assert build_backtest_pdf([r, _run([1, 2], "Set up 5 · X")]).startswith(b"%PDF")
+
+def _csv(path, n=60):
+    d = pd.date_range("2024-01-02", periods=n, freq="7D")
+    pd.DataFrame({"approved": [True] * (n - 1) + [False], "date": d.strftime("%Y-%m-%d"), "year": d.year, "hour": [10, 13] * (n // 2),
+                  "weekday": d.dayofweek, "direction": ["LONG", "SHORT"] * (n // 2), "risk_pts": np.arange(n) + 20.0,
+                  "precio": 20000.0, "pnl_pts": [11.0, -4.0] * (n // 2), "cost_pts": 1.0, "tp:1": 3.0, "tp:2.5": 5.0}).to_csv(path)
+
+
+def test_when_it_wins_by_year(tmp_path):
+    from signal_engine.output.cuando import cuts
+    r = _run([10, -5])
+    only = cuts(r, None)
+    assert only["hora"]["all"] == {"11h": [50.0, None]} and only["hora"]["years"] is None and len(only) == 1
+    _csv(tmp_path / "x.shadow.csv")
+    c = cuts(r, tmp_path / "x.shadow.csv")
+    assert c["hora"]["cols"] == ["10h", "13h"] and c["hora"]["all"] == {"10h": [3000.0, 30], "13h": [-1450.0, 29]}
+    assert set(c["hora"]["years"]) == {"2024", "2025"} and c["lado"]["all"]["Ventas"][0] == -1450
+    assert c["dia"]["cols"] == ["Mar"] and c["movimiento"]["cols"] == ["Poco", "Medio", "Mucho"]
+    assert abs(c["movimiento"]["all"]["Poco"][1] - c["movimiento"]["all"]["Mucho"][1]) <= 1
+    assert c["objetivo"]["cols"] == ["Plan", "1×", "2.5×"] and c["objetivo"]["all"]["2.5×"] == [59 * 40.0, 59]
+    for t in c.values():                                      # the years add up to the total
+        for b, v in t["all"].items():
+            assert sum(y.get(b, [0])[0] for y in t["years"].values()) == pytest.approx(v[0])
+    # a run without the price: QQQ's daily close does it, or nothing at all
+    df = pd.read_csv(tmp_path / "x.shadow.csv").drop(columns="precio")
+    df.to_csv(tmp_path / "y.csv")
+    assert "movimiento" not in cuts(r, tmp_path / "y.csv", tmp_path / "none.csv")
+    pd.DataFrame({"close": 400.0}, index=pd.bdate_range("2023-12-01", "2025-03-01")).to_csv(tmp_path / "q.csv")
+    assert cuts(r, tmp_path / "y.csv", tmp_path / "q.csv")["movimiento"] == c["movimiento"]
+    assert build_backtest_pdf([{**r, "cuts": c}, {**_run([1, 2], "Set up 5 · X"), "cuts": c}]).startswith(b"%PDF")
+
+
+def test_the_period_of_the_chosen_run():
+    def r(i, name, start, engine=2):
+        return {**_run([1, 2], name, start, engine=engine), "id": i}
+    runs = [r("a", "A", "2018-01-02"), r("b", "A", "2020-01-02"), r("c", "B", "2020-01-02")]
+    assert pick(runs) == ["b", "c"] and pick(runs, "a") == ["a"] and pick(runs, "gone") == ["b", "c"]

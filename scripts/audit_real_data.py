@@ -315,6 +315,8 @@ TARGET_VARIANTS = {
 }
 
 
+ENTRY_TARGETS = (1.0, 1.5, 2.0, 2.5, 3.0, 4.0)
+
 # The position split in three (the operator's idea for 5 MNQ): 3 bank TP1,
 # 1 goes to the plan's final target, 1 runs with no target. Its own row in
 # the targets table, next to the plan as configured.
@@ -549,6 +551,7 @@ def shadow(cfg, de, exec_bars, decisions):
                "approved": d.action != "NO_TRADE",
                "reasons": [r.value for r in d.no_trade_reasons],
                "risk_pts": t.initial_risk, "pnl_pts": t.pnl_points,
+               "precio": s.entry,
                "exit": t.exit_reason.value if t.exit_reason else "?", "policy_pnl": {},
                "target_pnl": {}}
         row.update(_features(s, d, arr, t.initial_risk))
@@ -571,6 +574,13 @@ def shadow(cfg, de, exec_bars, decisions):
                 v = None if s2 is None else (t if rs is None else _simulate(s2, cfg, arr, {}))
                 if v is not None:
                     row["target_pnl"][name] = v.pnl_points
+            # the same trade with the target at k times the stop, both from the
+            # ENTRY (the rows above count from the zone's middle and skip
+            # signals): the "Objetivo" view of the dashboard reads these
+            for k in ENTRY_TARGETS:
+                far = k * abs(s.entry - s.stop) * (1 if s.direction.value == "LONG" else -1)
+                v = _simulate(replace(s, take_profits=[s.entry + far]), cfg, arr, {})
+                row[f"tp:{k:g}"] = v.pnl_points if v is not None else None
             v = _runner(s, cfg, arr)
             if v is not None:
                 row["target_pnl"][RUNNER] = v
@@ -729,7 +739,7 @@ def summary(symbol, cfg, strategy, contract, steps, tracker, candidates, decisio
     cum, equity, trades = 0.0, [], []
     for t in closed:
         cum += t.pnl_points - cost
-        equity.append({"t": t.closed_at.isoformat(), "in": t.opened_at.isoformat(), "cum_pts": cum})
+        equity.append({"t": t.closed_at.isoformat(), "cum_pts": cum})
         trades.append({"opened_at": t.opened_at.isoformat(), "closed_at": t.closed_at.isoformat(),
                        "direction": t.direction, "entry": t.entry,
                        "exit_price": t.exit_price, "exit": t.exit_reason.value,

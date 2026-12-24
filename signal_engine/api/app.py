@@ -696,23 +696,36 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
                 "discount": calc.DISCOUNT, "luck": calc.by_luck(calc.ACCOUNTS[cuenta]),
                 **calc.ACCOUNTS[cuenta], "old": bool(runs) and not new, "rows": rows}
 
-    @app.get("/api/backtest/hours")
-    def backtest_hours() -> dict:
-        """The newest run of each set up over the same dates, by entry hour."""
-        from ..output.backtest_pdf import hours_of, pick
-        rows = [hours_of(backtests.get(i)) for i in pick(backtests.runs())]
-        rows = [r for r in rows if len(r["all"]) <= 9] or rows      # the day set ups together
-        return {"rows": sorted(rows, key=lambda r: -sum(v[0] for v in r["all"].values()))}
+    def _with_cuts(run_id: str) -> dict:
+        from ..output.cuando import saved_cuts
+        run = backtests.get(run_id)
+        return {**run, "cuts": saved_cuts(backtests, run_id, run)}
+
+    @app.get("/api/backtest/cuando")
+    def backtest_when(like: str | None = None) -> dict:
+        """When each set up wins (hour, weekday, side, movement, target), for
+        the period of the run `like`, or the one with most set ups."""
+        from ..output.backtest_pdf import pick
+        from ..output.cuando import CUTS
+        rows = []
+        for i in pick(backtests.runs(), like):
+            r = _with_cuts(i)
+            label, _, name = str(r["meta"].get("strategy") or "").partition(" · ")
+            rows.append({"name": name or label, "label": label if name else "", "start": r["meta"]["start"],
+                         "end": r["meta"]["end"], "total": r["total"]["pts"] * (r["meta"].get("point_value") or 1),
+                         "cuts": r["cuts"]})
+        return {"cuts": CUTS, "rows": sorted(rows, key=lambda r: -r["total"])}
 
     @app.get("/api/backtest/pdf")
-    def backtest_pdf(run: str | None = None) -> Response:
-        """One saved run as a PDF, or (no `run`) every set up compared."""
+    def backtest_pdf(run: str | None = None, like: str | None = None) -> Response:
+        """One saved run as a PDF, or every set up compared (`like` = over the
+        same dates as that run)."""
         from ..output.backtest_pdf import build_backtest_pdf, pick
         try:
-            ids = [run] if run else pick(backtests.runs())
+            ids = [run] if run else pick(backtests.runs(), like)
             if not ids:
                 raise BacktestError("Todavía no hay pruebas guardadas.")
-            data = [backtests.get(i) for i in ids]
+            data = [_with_cuts(i) for i in ids]
         except BacktestError as exc:
             raise HTTPException(status_code=404, detail=str(exc))
         try:

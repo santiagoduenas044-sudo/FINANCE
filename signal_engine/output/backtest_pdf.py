@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .cuando import cuts
 from .record_pdf import BAD, GOOD, INK, INK2, INK3, NY, RULE, _ny, _usd
 
 LINE = "#2a62c9"                      # the curve: neither profit nor loss
@@ -28,20 +29,21 @@ FONTS = Path(__file__).with_name("fonts")
 # --------------------------------------------------------------------------- #
 # numbers
 # --------------------------------------------------------------------------- #
-def pick(runs: list[dict]) -> list[str]:
+def pick(runs: list[dict], like: str | None = None) -> list[str]:
     """The ids to compare: the newest run of each set up over the same dates.
     Runs of the old engine only when there is nothing else. `runs` comes newest
     first. A set up that trades at night starts a day before the others, so a
-    few days of difference are the same period."""
+    few days of difference are the same period. `like` = the period of that run."""
     ok = [r for r in runs if (r.get("total") or {}).get("n") and (r.get("meta") or {}).get("start")]
-    new = [r for r in ok if (r["meta"].get("engine") or 1) >= 2]
-    ok = new or ok
+    ref = next((r for r in ok if r["id"] == like), None)
+    ok = ([r for r in ok if (r["meta"].get("engine") or 1) >= 2] or ok) if ref is None else \
+        [r for r in ok if (r["meta"].get("engine") or 1) == (ref["meta"].get("engine") or 1)]
 
     def near(a, b):
         return all(abs((pd.Timestamp(a["meta"][k]) - pd.Timestamp(b["meta"][k])).days) <= 7
                    for k in ("start", "end")) and a["meta"].get("symbol") == b["meta"].get("symbol")
     best: list[str] = []
-    for ref in ok:
+    for ref in [ref] if ref is not None else ok:
         seen, ids = set(), []
         for r in ok:
             if near(ref, r) and r["meta"].get("strategy") not in seen:
@@ -50,26 +52,6 @@ def pick(runs: list[dict]) -> list[str]:
         if len(ids) > len(best):
             best = ids
     return best
-
-
-def hours_of(run: dict) -> dict:
-    """By the hour of entry (New York), in dollars: the whole period and, when
-    the run saved each trade's entry (since 25-dic-2026), every year:
-    {"name", "label", "all": {hour: [usd, trades]}, "years": {year: {hour: [usd, trades]}} | None}"""
-    m = run["meta"]
-    pv = m.get("point_value") or 1.0
-    label, _, name = str(m.get("strategy") or "").partition(" · ")
-    eq = run.get("equity") or []
-    years = None
-    if eq and all(e.get("in") for e in eq):
-        t = pd.to_datetime(pd.Series([e["in"] for e in eq]), utc=True, format="ISO8601").dt.tz_convert(NY)
-        usd = np.diff([e["cum_pts"] for e in eq], prepend=0.0) * pv
-        years = {}
-        for (y, h), v in pd.Series(usd).groupby([t.dt.year.to_numpy(), t.dt.hour.to_numpy()]):
-            years.setdefault(int(y), {})[int(h)] = [float(v.sum()), len(v)]
-    return {"name": name or label, "label": label if name else "", "start": m.get("start"), "end": m.get("end"),
-            "all": {int(h[:2]): [s["pts"] * pv, s.get("n")] for h, s in (run.get("by_hour") or {}).items() if s},
-            "years": years}
 
 
 def numbers(run: dict) -> dict:
@@ -102,7 +84,7 @@ def numbers(run: dict) -> dict:
             "short": (end - start).days < 360,
             "by_month": by_month, "by_year": by_month.groupby(by_month.index.year).sum(),
             "months_up": float((by_month > 0).mean()), "losing": losing,
-            "by": hours_of(run),
+            "cuts": run.get("cuts") or cuts(run, None),
             "hours": {h: s["pts"] * pv for h, s in (run.get("by_hour") or {}).items() if s},
             "exits": run.get("exits") or {}, "old": (m.get("engine") or 1) < 2,
             "contracts": (int(contracts[1]), contracts[2]) if contracts else None}
@@ -274,7 +256,7 @@ def _grid(fig, y, rows, cols, x0=0.29, step=0.036, size=8.5):
     top = max([abs(v) for r in rows for v in r[2].values()] or [1.0]) or 1.0
     w = (R - x0) / (len(cols) + 1)
     for i, c in enumerate(cols):
-        fig.text(x0 + w * (i + 0.5), y, f"{c}h", fontsize=min(size, 8), color=INK3, ha="center")
+        fig.text(x0 + w * (i + 0.5), y, str(c), fontsize=min(size, 8), color=INK3, ha="center")
     fig.text(R, y, "En +", fontsize=7.5, color=INK3, ha="right")
     y -= 0.008
     for name, small, vals in rows:
@@ -295,24 +277,51 @@ def _grid(fig, y, rows, cols, x0=0.29, step=0.036, size=8.5):
     return y
 
 
-def _hours(fig, S):
-    _head(fig, "Hora por hora", "Ganancia según la hora de entrada (Nueva York), en dólares · 10h = de 10:00 a 10:59")
-    S = [s for s in S if len(s["by"]["all"]) <= 9] or S          # one that trades at night would squeeze the rest
-    cols = sorted({h for s in S for h in s["by"]["all"]})
-    y = _grid(fig, 0.885, [(s["name"], s["label"], {h: v[0] for h, v in s["by"]["all"].items()}) for s in S],
-              cols, step=min(0.036, 0.72 / len(S)), size=8.5 if len(cols) <= 9 else 5)
-    fig.text(L, y - 0.022, "Son versiones parecidas: si una hora sale verde en todas, es casi el mismo dato repetido, "
-             "no varias pruebas distintas.", fontsize=7.5, color=INK3)
+NOTES = {
+    "hora": ("Hora por hora", "Según la hora de entrada (Nueva York) · 10h = de 10:00 a 10:59"),
+    "dia": ("Día de la semana", ""), "lado": ("Compras y ventas", ""),
+    "movimiento": ("Cuánto se movía el mercado", "Tamaño de las velas al entrar, en tres grupos iguales"),
+    "objetivo": ("Con otros objetivos", "Las mismas entradas con el objetivo a 1, 1.5, 2… veces el stop · Plan = como opera hoy"),
+}
 
 
-def _hours_years(fig, group):
-    _head(fig, "Cada hora, año por año", "Una hora es de fiar si gana en la mayoría de los años, no solo en el total")
+def _money(table):
+    return {b: v[0] for b, v in table.items()}
+
+
+def _cut(fig, what):
+    """One or more cuts of every set up on a page."""
+    S, names, title, sub = what
+    _head(fig, title, sub)
+    y = 0.885
+    for cut in names:
+        rows = [s for s in S if cut in s["cuts"]]
+        if cut == "hora":                    # one that trades at night would squeeze the rest
+            rows = [s for s in rows if len(s["cuts"][cut]["cols"]) <= 9] or rows
+        if not rows:
+            continue
+        if len(names) > 1:
+            _section(fig, y, NOTES[cut][0], NOTES[cut][1])
+            y -= 0.036
+        cols = max((s["cuts"][cut]["cols"] for s in rows), key=len)
+        if cut == "hora":
+            cols = sorted({c for s in rows for c in s["cuts"][cut]["cols"]}, key=lambda c: int(c[:-1]))
+        step = min(0.036, (0.72 if len(names) == 1 else 0.2) / len(rows))
+        y = _grid(fig, y, [(s["name"], s["label"] if step > 0.03 else "", _money(s["cuts"][cut]["all"])) for s in rows],
+                  cols, step=step, size=(8.5 if len(cols) <= 9 else 5) if step > 0.018 else 7) - 0.04
+    fig.text(L, y + 0.016, "Son versiones parecidas: si todas coinciden, es casi el mismo dato repetido, no varias pruebas "
+             "distintas.", fontsize=7.5, color=INK3)
+
+
+def _cut_years(fig, what):
+    group, cut = what
+    _head(fig, f"{NOTES[cut][0]}, año por año", "Es de fiar lo que gana en la mayoría de los años, no solo en el total")
     y = 0.885
     for s in group:
         _section(fig, y, f"{s['name']} · {s['label']}" if s["label"] else s["name"])
-        yrs = s["by"]["years"]
-        y = _grid(fig, y - 0.022, [(str(k), "", {h: v[0] for h, v in yrs[k].items()}) for k in sorted(yrs)],
-                  sorted({h for v in yrs.values() for h in v}), x0=0.13, step=min(0.021, 0.2 / len(yrs)), size=7.5) - 0.04
+        t = s["cuts"][cut]
+        y = _grid(fig, y - 0.022, [(k, "", _money(t["years"][k])) for k in sorted(t["years"])], t["cols"],
+                  x0=0.13, step=min(0.021, 0.2 / len(t["years"])), size=7.5) - 0.04
 
 
 def _one(fig, s):
@@ -415,10 +424,18 @@ def build_backtest_pdf(runs: list[dict], now=None) -> bytes:
     for f in FONTS.glob("*.ttf"):
         font_manager.fontManager.addfont(str(f))
     made = f"generado el {_ny(now or datetime.now().astimezone()):%d-%m-%Y %H:%M} ET"
-    pages = [*([(_compare, S), (_years, S), (_hours, S)] if len(S) > 1 else [])]
-    dated = [s for s in S if s["by"]["years"]]
-    each = 3 if max([len(s["by"]["years"]) for s in dated] or [0]) <= 8 else 2
-    pages += [(_hours_years, dated[i:i + each]) for i in range(0, len(dated), each)]
+    many = len(S) > 1
+    pages = [(_compare, S), (_years, S)] if many else []
+    if many:
+        pages.append((_cut, (S, ("hora",), *NOTES["hora"])))
+        if any("dia" in s["cuts"] for s in S):
+            pages.append((_cut, (S, ("movimiento", "dia", "lado"), "Cuándo ganan", "Ganancia de cada set up, en dólares")))
+        if any("objetivo" in s["cuts"] for s in S):
+            pages.append((_cut, (S, ("objetivo",), *NOTES["objetivo"])))
+    for cut in ("hora", "movimiento", "objetivo"):
+        dated = [s for s in S if (s["cuts"].get(cut) or {}).get("years")]
+        each = 3 if max([len(s["cuts"][cut]["years"]) for s in dated] or [0]) <= 9 else 2
+        pages += [(_cut_years, (dated[i:i + each], cut)) for i in range(0, len(dated), each)]
     pages += [(_one, s) for s in S]
     buf = io.BytesIO()
     # "$" is money, not math; 42 embeds the letters so any phone shows them
