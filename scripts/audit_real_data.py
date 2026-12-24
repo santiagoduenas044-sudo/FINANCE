@@ -729,7 +729,7 @@ def summary(symbol, cfg, strategy, contract, steps, tracker, candidates, decisio
     cum, equity, trades = 0.0, [], []
     for t in closed:
         cum += t.pnl_points - cost
-        equity.append({"t": t.closed_at.isoformat(), "cum_pts": cum})
+        equity.append({"t": t.closed_at.isoformat(), "in": t.opened_at.isoformat(), "cum_pts": cum})
         trades.append({"opened_at": t.opened_at.isoformat(), "closed_at": t.closed_at.isoformat(),
                        "direction": t.direction, "entry": t.entry,
                        "exit_price": t.exit_price, "exit": t.exit_reason.value,

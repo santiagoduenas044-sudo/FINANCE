@@ -60,3 +60,16 @@ def test_pdf_endpoint(tmp_path):
         assert r.status_code == 200 and r.content.startswith(b"%PDF")
         assert "attachment" in r.headers["content-disposition"]
     assert c.get("/api/backtest/pdf?run=nope").status_code == 404
+    rows = c.get("/api/backtest/hours").json()["rows"]
+    assert [x["label"] for x in rows] == ["Set up 1", "Set up 5"] and rows[0]["years"] is None
+
+
+def test_hours_by_year_need_the_entry_time():
+    from signal_engine.output.backtest_pdf import hours_of
+    r = _run([10, -5, -20, 30])
+    assert hours_of(r)["years"] is None and hours_of(r)["all"] == {11: [150.0, None]}
+    ins = ["2024-03-01T10:15:00-05:00", "2024-07-01T14:15:00+00:00", "2024-08-01T13:00:00-04:00", "2025-03-03T10:45:00-05:00"]
+    for e, t in zip(r["equity"], ins):
+        e["in"] = t
+    assert hours_of(r)["years"] == {2024: {10: [50.0, 2], 13: [-200.0, 1]}, 2025: {10: [300.0, 1]}}
+    assert build_backtest_pdf([r, _run([1, 2], "Set up 5 · X")]).startswith(b"%PDF")

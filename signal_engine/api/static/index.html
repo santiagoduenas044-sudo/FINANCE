@@ -300,6 +300,13 @@ svg.chart .grid { stroke: var(--line); stroke-width: 1; }
 select, input { accent-color: var(--amber); }
 .btform { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
 .btform label { display: flex; flex-direction: column; gap: 6px; color: var(--ink-3); font-size: 12px; font-weight: 500; }
+.hrt { width: 100%; border-collapse: separate; border-spacing: 2px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.hrt th { font-weight: 500; color: var(--ink-3); font-size: 12px; text-align: center; padding: 4px; }
+.hrt th:first-child, .hrt td.nm { text-align: left; padding-left: 10px; }
+.hrt td { text-align: center; padding: 8px 6px; border: 0; border-radius: 5px; color: var(--ink-1); white-space: nowrap; }
+.hrt td.nm { font-weight: 600; } .hrt td.nm small { display: block; font-weight: 400; color: var(--ink-3); font-size: 11.5px; }
+.hrt tr.go { cursor: pointer; } .hrt tr.on td.nm { box-shadow: inset 3px 0 0 var(--amber); }
+@media (max-width: 760px) { .hrt { font-size: 12px; } .hrt td.nm { position: sticky; left: 0; background: var(--panel); max-width: 104px; white-space: normal; z-index: 1; } .hrt td { padding: 8px 4px; } }
 .btform select, .btform input, #bt-runs, #lab-est, #lab-esc, #lab-pos, #lab-ses {
   background: var(--panel-2); color: var(--ink-1); border: 1px solid var(--rule); border-radius: 10px;
   font: 500 13px var(--sans); padding: 9px 11px; min-height: 40px; transition: border-color .15s; }
@@ -1078,7 +1085,7 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
 
     <!-- ═════════ 3 · BACKTEST ═════════ -->
     <section class="view" id="v-backtest">
-      <div class="subt" data-g="bt"><button type="button" data-p="res">Resultados</button><button type="button" data-p="new">Nueva prueba<span class="run" id="bt-run" hidden></span></button><button type="button" data-p="ac">Acciones</button><button type="button" data-p="fo">Fondeo</button><button type="button" data-p="lab">Laboratorio</button></div>
+      <div class="subt" data-g="bt"><button type="button" data-p="res">Resultados</button><button type="button" data-p="new">Nueva prueba<span class="run" id="bt-run" hidden></span></button><button type="button" data-p="hr">Horas</button><button type="button" data-p="ac">Acciones</button><button type="button" data-p="fo">Fondeo</button><button type="button" data-p="lab">Laboratorio</button></div>
       <div data-pane="bt:new" class="panel mb">
         <div class="ph"><h2>Nueva prueba</h2><div class="gap"></div>
           <span class="pill"><span class="k">estado</span><span class="v" id="bt-state">—</span></span></div>
@@ -1110,6 +1117,12 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
           ✔ = gana en 2021–2023 Y en 2024–2026. "Riesgo fijo" usa los MNQ que caben en $300 de stop.
           "Escalado al precio": los límites en puntos crecen con el NQ (50 pts a 15,000 = 100 pts a 30,000).</p>
         <div class="pb" id="lab-wrap" hidden><pre class="report" id="lab-out"></pre></div>
+      </div>
+      <div data-pane="bt:hr">
+        <div class="panel mb"><div class="ph"><h2>¿A qué hora ganan?</h2><div class="gap"></div><span class="foot" style="margin:0" id="hr-when"></span></div>
+          <p class="foot" style="padding:0 18px;margin:14px 0">Dólares según la hora de entrada (Nueva York). 10h es de 10:00 a 10:59. Toca un set up para verlo año por año.</p>
+          <div class="pb tight scroll" id="hr-all" style="max-height:none"></div></div>
+        <div class="panel mb" id="hr-one" hidden></div>
       </div>
       <div data-pane="bt:ac">
         <div class="panel mb"><div class="ph"><h2>FVG 15 en acciones</h2><div class="gap"></div><span class="foot" style="margin:0" id="ac-state">—</span></div>
@@ -2645,6 +2658,38 @@ for (const [id, k] of [["fo-price", "price"], ["fo-off", "off"], ["fo-act", "act
   if (!FO.d) return; foSave(`${FO.d.cuenta}.${k}`, e.target.value === "" ? null : e.target.value); paintFondeo(); });
 $("fo-acc").addEventListener("click", e => { const b = e.target.closest("button[data-a]"); if (b) foLoad(b.dataset.a); });
 document.querySelector('.subt[data-g="bt"]').addEventListener("click", e => { if (e.target.closest('[data-p="fo"]')) foLoad(); });
+// Horas: dollars by entry hour, all set ups and one by year
+const HR = { d: null, sel: null };
+async function hrLoad() {
+  if (!HR.d) $("hr-all").innerHTML = `<div class="empty">Cargando…</div>`;
+  try { HR.d = (await api("/api/backtest/hours")).rows; hrPaint(); }
+  catch (e) { $("hr-all").innerHTML = `<div class="empty">No pude leer las pruebas: ${esc(e.message)}</div>`; }
+}
+function hrTable(rows, cols, first) {                 // rows: {k, name, small, v: {hour: [usd, n]}}
+  const top = Math.max(1, ...rows.flatMap(r => Object.values(r.v).map(x => Math.abs(x[0]))));
+  return `<table class="hrt"><thead><tr><th>${first}</th>${cols.map(h => `<th>${h}h</th>`).join("")}<th>En +</th></tr></thead><tbody>${rows.map(r => `<tr ${r.k != null ? `class="go ${r.k === HR.sel ? "on" : ""}" data-k="${esc(r.k)}" tabindex="0"` : ""}><td class="nm">${esc(r.name)}${r.small ? `<small>${esc(r.small)}</small>` : ""}</td>${cols.map(h => { const x = r.v[h];
+    return x ? `<td title="${x[1] ?? "?"} trades" style="background:color-mix(in srgb, var(${x[0] >= 0 ? "--good" : "--critical"}) ${Math.round(6 + 44 * Math.min(1, Math.abs(x[0]) / top))}%, transparent)">${usdK(x[0])}</td>` : "<td></td>"; }).join("")}<td>${Object.values(r.v).filter(x => x[0] > 0).length}/${Object.keys(r.v).length}</td></tr>`).join("")}</tbody></table>`;
+}
+function hrPaint() {
+  const D = HR.d;
+  if (!D.length) { $("hr-all").innerHTML = `<div class="empty">Primero corre un set up en "Nueva prueba".</div>`; $("hr-one").hidden = true; return; }
+  $("hr-when").textContent = `${D[0].start} → ${D[0].end}`;
+  const hrs = rs => [...new Set(rs.flatMap(v => Object.keys(v).map(Number)))].sort((a, b) => a - b);
+  $("hr-all").innerHTML = hrTable(D.map(r => ({ k: r.label || r.name, name: r.name, small: r.label, v: r.all })), hrs(D.map(r => r.all)), "Set up");
+  const s = D.find(r => (r.label || r.name) === HR.sel), box = $("hr-one");
+  box.hidden = !s; if (!s) return;
+  const Y = s.years && Object.keys(s.years).sort();
+  box.innerHTML = `<div class="ph"><h2>${esc(s.name)}, cada hora por año</h2></div>` + (Y ? (() => { const cols = hrs(Object.values(s.years)),
+      win = cols.map(h => [h, Y.filter(y => s.years[y][h]?.[0] > 0).length, Y.filter(y => s.years[y][h]).length]).filter(x => x[2] > 1);
+      const good = win.filter(x => x[1] / x[2] >= .8).map(x => `${x[0]}h (${x[1]} de ${x[2]} años)`), bad = win.filter(x => x[1] / x[2] <= .2).map(x => `${x[0]}h (${x[1]} de ${x[2]})`);
+      return `<div class="pb tight scroll" style="max-height:none">${hrTable(Y.map(y => ({ name: y, v: s.years[y] })), cols, "Año")}</div>
+      <p class="foot" style="padding:0 18px 16px">${good.length ? `<b>Ganan casi todos los años:</b> ${good.join(", ")}. ` : "Ninguna hora gana en casi todos los años. "}${bad.length ? `<b>Pierden casi siempre:</b> ${bad.join(", ")}. ` : ""}Las demás cambian de un año a otro.</p>`; })()
+    : `<div class="empty">Esta prueba no guardó la hora de cada trade. Repítela en "Nueva prueba" para verla por año.</div>`);
+}
+$("hr-all").addEventListener("click", e => { const r = e.target.closest("tr[data-k]"); if (r) { HR.sel = HR.sel === r.dataset.k ? null : r.dataset.k; hrPaint(); if (HR.sel) $("hr-one").scrollIntoView({ behavior: "smooth", block: "nearest" }); } });
+document.querySelector('.subt[data-g="bt"]').addEventListener("click", e => { if (e.target.closest('[data-p="hr"]')) hrLoad(); });
+if (!document.querySelector('[data-pane="bt:hr"]').classList.contains("sub-off")) hrLoad();
+
 // Swing in stocks: live alerts, paper
 const SW = { d: null };
 const usdD = v => "$" + num(v, 2);

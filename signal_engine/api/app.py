@@ -696,6 +696,14 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
                 "discount": calc.DISCOUNT, "luck": calc.by_luck(calc.ACCOUNTS[cuenta]),
                 **calc.ACCOUNTS[cuenta], "old": bool(runs) and not new, "rows": rows}
 
+    @app.get("/api/backtest/hours")
+    def backtest_hours() -> dict:
+        """The newest run of each set up over the same dates, by entry hour."""
+        from ..output.backtest_pdf import hours_of, pick
+        rows = [hours_of(backtests.get(i)) for i in pick(backtests.runs())]
+        rows = [r for r in rows if len(r["all"]) <= 9] or rows      # the day set ups together
+        return {"rows": sorted(rows, key=lambda r: -sum(v[0] for v in r["all"].values()))}
+
     @app.get("/api/backtest/pdf")
     def backtest_pdf(run: str | None = None) -> Response:
         """One saved run as a PDF, or (no `run`) every set up compared."""

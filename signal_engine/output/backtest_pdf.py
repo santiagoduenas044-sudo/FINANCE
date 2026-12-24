@@ -52,6 +52,26 @@ def pick(runs: list[dict]) -> list[str]:
     return best
 
 
+def hours_of(run: dict) -> dict:
+    """By the hour of entry (New York), in dollars: the whole period and, when
+    the run saved each trade's entry (since 25-dic-2026), every year:
+    {"name", "label", "all": {hour: [usd, trades]}, "years": {year: {hour: [usd, trades]}} | None}"""
+    m = run["meta"]
+    pv = m.get("point_value") or 1.0
+    label, _, name = str(m.get("strategy") or "").partition(" · ")
+    eq = run.get("equity") or []
+    years = None
+    if eq and all(e.get("in") for e in eq):
+        t = pd.to_datetime(pd.Series([e["in"] for e in eq]), utc=True, format="ISO8601").dt.tz_convert(NY)
+        usd = np.diff([e["cum_pts"] for e in eq], prepend=0.0) * pv
+        years = {}
+        for (y, h), v in pd.Series(usd).groupby([t.dt.year.to_numpy(), t.dt.hour.to_numpy()]):
+            years.setdefault(int(y), {})[int(h)] = [float(v.sum()), len(v)]
+    return {"name": name or label, "label": label if name else "", "start": m.get("start"), "end": m.get("end"),
+            "all": {int(h[:2]): [s["pts"] * pv, s.get("n")] for h, s in (run.get("by_hour") or {}).items() if s},
+            "years": years}
+
+
 def numbers(run: dict) -> dict:
     """What the pages show of one run, in dollars of its position."""
     m, t = run["meta"], run["total"]
@@ -82,6 +102,7 @@ def numbers(run: dict) -> dict:
             "short": (end - start).days < 360,
             "by_month": by_month, "by_year": by_month.groupby(by_month.index.year).sum(),
             "months_up": float((by_month > 0).mean()), "losing": losing,
+            "by": hours_of(run),
             "hours": {h: s["pts"] * pv for h, s in (run.get("by_hour") or {}).items() if s},
             "exits": run.get("exits") or {}, "old": (m.get("engine") or 1) < 2,
             "contracts": (int(contracts[1]), contracts[2]) if contracts else None}
@@ -247,6 +268,53 @@ def _years(fig, S):
              fontsize=7.5, color=INK3)
 
 
+def _grid(fig, y, rows, cols, x0=0.29, step=0.036, size=8.5):
+    """Colored cells: rows = [(name, small text, {column: dollars})]; returns
+    where it ends. The last column says how many cells of the row won."""
+    top = max([abs(v) for r in rows for v in r[2].values()] or [1.0]) or 1.0
+    w = (R - x0) / (len(cols) + 1)
+    for i, c in enumerate(cols):
+        fig.text(x0 + w * (i + 0.5), y, f"{c}h", fontsize=min(size, 8), color=INK3, ha="center")
+    fig.text(R, y, "En +", fontsize=7.5, color=INK3, ha="right")
+    y -= 0.008
+    for name, small, vals in rows:
+        y -= step
+        mid = y + step * 0.47
+        if small:
+            fig.text(L, mid + 0.0015, name, fontsize=9, weight="bold", color=INK)
+            fig.text(L, mid - 0.0105, small, fontsize=7, color=INK3)
+        else:
+            fig.text(L, mid - 0.003, name, fontsize=size, color=INK2)
+        for i, c in enumerate(cols):
+            if c not in vals:
+                continue
+            _rect(fig, x0 + w * i + 0.0015, y + 0.001, w - 0.003, step - 0.002, _tint(vals[c], top))
+            fig.text(x0 + w * (i + 0.5), mid - 0.003, _k(vals[c]), fontsize=size, color=INK, ha="center")
+        fig.text(R, mid - 0.003, f"{sum(v > 0 for v in vals.values())} de {len(vals)}", fontsize=8,
+                 color=INK2, ha="right")
+    return y
+
+
+def _hours(fig, S):
+    _head(fig, "Hora por hora", "Ganancia según la hora de entrada (Nueva York), en dólares · 10h = de 10:00 a 10:59")
+    S = [s for s in S if len(s["by"]["all"]) <= 9] or S          # one that trades at night would squeeze the rest
+    cols = sorted({h for s in S for h in s["by"]["all"]})
+    y = _grid(fig, 0.885, [(s["name"], s["label"], {h: v[0] for h, v in s["by"]["all"].items()}) for s in S],
+              cols, step=min(0.036, 0.72 / len(S)), size=8.5 if len(cols) <= 9 else 5)
+    fig.text(L, y - 0.022, "Son versiones parecidas: si una hora sale verde en todas, es casi el mismo dato repetido, "
+             "no varias pruebas distintas.", fontsize=7.5, color=INK3)
+
+
+def _hours_years(fig, group):
+    _head(fig, "Cada hora, año por año", "Una hora es de fiar si gana en la mayoría de los años, no solo en el total")
+    y = 0.885
+    for s in group:
+        _section(fig, y, f"{s['name']} · {s['label']}" if s["label"] else s["name"])
+        yrs = s["by"]["years"]
+        y = _grid(fig, y - 0.022, [(str(k), "", {h: v[0] for h, v in yrs[k].items()}) for k in sorted(yrs)],
+                  sorted({h for v in yrs.values() for h in v}), x0=0.13, step=min(0.021, 0.2 / len(yrs)), size=7.5) - 0.04
+
+
 def _one(fig, s):
     m = s["meta"]
     _head(fig, s["name"], f"{m['symbol']} · {_date(pd.Timestamp(m['start']))} al {_date(pd.Timestamp(m['end']))} · "
@@ -347,7 +415,11 @@ def build_backtest_pdf(runs: list[dict], now=None) -> bytes:
     for f in FONTS.glob("*.ttf"):
         font_manager.fontManager.addfont(str(f))
     made = f"generado el {_ny(now or datetime.now().astimezone()):%d-%m-%Y %H:%M} ET"
-    pages = [*([(_compare, S), (_years, S)] if len(S) > 1 else []), *((_one, s) for s in S)]
+    pages = [*([(_compare, S), (_years, S), (_hours, S)] if len(S) > 1 else [])]
+    dated = [s for s in S if s["by"]["years"]]
+    each = 3 if max([len(s["by"]["years"]) for s in dated] or [0]) <= 8 else 2
+    pages += [(_hours_years, dated[i:i + each]) for i in range(0, len(dated), each)]
+    pages += [(_one, s) for s in S]
     buf = io.BytesIO()
     # "$" is money, not math; 42 embeds the letters so any phone shows them
     with matplotlib.rc_context({"text.parse_math": False, "pdf.fonttype": 42,
