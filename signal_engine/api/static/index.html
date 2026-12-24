@@ -1047,7 +1047,9 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
         <dl class="cofacts" id="sw-acct" style="margin-bottom:14px"></dl>
         <div class="btform owner-only"><label>¿Cuánto metiste? $<input type="number" id="sw-usd" step="1" inputmode="decimal" placeholder="20" style="width:120px"></label>
           <button type="button" id="sw-save">Agregar</button><button type="button" id="sw-out">Retirar</button><button type="button" class="pbtn" id="sw-on" style="margin-left:0">—</button></div>
-        <p class="foot" id="sw-size"></p></div></div>
+        <p class="foot" id="sw-size"></p>
+        <div class="owner-only" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px"><button type="button" class="pbtn" id="sw-test">Probar que funciona</button><button type="button" class="pbtn" id="sw-ch" hidden>Crear su canal de Discord</button></div>
+        <p class="foot" id="sw-msg" role="status"></p></div></div>
       <div id="sw-body"></div></div>
     <div data-pane="bots:versions"><div class="bots" id="hub-bots"><div class="card"><div class="empty">Cargando…</div></div></div></div>
     <div data-pane="bots:strats">
@@ -2654,6 +2656,8 @@ async function swLoad() {
 function swPaint() {
   const d = SW.d, R = `style="text-align:right"`;
   $("sw-state").textContent = !d.on ? "apagado" : d.busy === "scan" ? "revisando las acciones…" : d.error ? "⚠ " + d.error : d.scanned ? `última revisión: ${coDate(d.scanned)}` : "esperando la primera revisión";
+  $("sw-ch").hidden = !!d.channel;
+  if (!SW.said) $("sw-msg").textContent = (d.channel ? `Avisa en #${d.channel}. ` : "Avisa en el canal general. ") + (d.looked ? `La última vez revisó ${d.looked} acciones y ETFs.` : "");
   const has = d.deposits.length > 0, gain = d.value - d.put;
   $("sw-acct").innerHTML = has ? [["Pusiste", usdD(d.put)], ["Vale ahora", usdD(d.value)], ["Ganancia", swUsd(gain), cls(gain)], ["Sin usar", usdD(d.cash)]].map(([k, v, c]) => `<div><dt>${k}</dt><dd class="${c || ""}">${v}</dd></div>`).join("") : "";
   $("sw-size").innerHTML = !has ? "Anota lo que entró a tu cuenta, del monto que sea: 20, 30, 50… El bot reparte el dinero entre 3 trades. Mientras no anotes nada, practica con $30 por trade."
@@ -2672,6 +2676,10 @@ async function swSet(q) { try { SW.d = await api("/api/swing?" + new URLSearchPa
 const swMoney = k => async () => { const v = Number($("sw-usd").value); if (!(v > 0)) { $("sw-usd").focus(); return; }
   $("sw-save").disabled = $("sw-out").disabled = true; await swSet({ deposito: k * v }); $("sw-usd").value = ""; $("sw-save").disabled = $("sw-out").disabled = false; };
 $("sw-save").onclick = swMoney(1); $("sw-out").onclick = swMoney(-1);
+const swDo = (id, path, wait, ok) => { $(id).onclick = async () => { const m = $("sw-msg"); SW.said = true; $(id).disabled = true; m.textContent = wait;
+  try { SW.d = await api(path, { method: "POST" }); swPaint(); m.textContent = ok(); } catch (e) { m.textContent = "⚠ " + e.message; } $(id).disabled = false; setTimeout(() => { SW.said = false; }, 30000); }; };
+swDo("sw-test", "/api/swing/test", "Probando…", () => `Listo: mira ${SW.d.channel ? "#" + SW.d.channel : "el canal general"} en Discord. Si el mercado está cerrado, también busca de nuevo (1 o 2 minutos).`);
+swDo("sw-ch", "/api/swing/channel", "Creando el canal…", () => `Listo: los avisos salen en #${SW.d.channel}.`);
 $("sw-on").onclick = () => SW.d && swSet({ on: !SW.d.on });
 const swSeen = () => S.view === "bots" && !document.querySelector('[data-pane="bots:swing"]').classList.contains("sub-off");
 document.querySelector('.subt[data-g="bots"]').addEventListener("click", e => { if (e.target.closest('[data-p="swing"]')) swLoad(); });

@@ -201,3 +201,13 @@ def test_practice_trades_never_touch_the_account(tmp_path):
     b.deposit(60)
     b.check(ET("2026-12-28 09:36"))
     assert b.state["closed"][0]["pnl"] < 0 and b.view()["value"] == 60
+
+
+def test_a_day_without_trades_says_so_and_the_test_button(tmp_path):
+    b = _bot(tmp_path, tickers=(), bars=lambda t: _five("2026-12-24", [[600, 601, 599, 600.5]]))
+    b.scan(ET("2026-12-23 16:30"))
+    m, = b.drain()
+    assert "no hay compra" in m["title"] and str(b.state["looked"]) in m["text"]
+    b.test(ET("2026-12-23 18:00"))
+    m, = b.drain()
+    assert "QQQ $600.50" in m["text"] and b.job(ET("2026-12-23 18:00")) == "scan"

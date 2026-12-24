@@ -53,7 +53,7 @@ def store(tmp_path, monkeypatch):
 def test_the_bot_makes_one_channel_per_set_up_that_is_on(store):
     api = FakeDiscord()
     r = dch.create_channels(api=api, path=store)
-    on = [s for s in dch.setups() if s["on"]]
+    on = [s for s in [*dch.setups(), dch.stocks()] if s["on"]]
     assert r["total"] == len(on) and len(r["made"]) == len(on)
     names = [c["name"] for c in api.channels if c["type"] == 0]
     assert "set-up-1-fvg-15" in names and "set-up-5-fvg-15-calma" in names
@@ -145,3 +145,16 @@ def test_channels_of_retired_set_ups_are_deleted(store, monkeypatch):
     assert "4" not in json.loads(store.read_text())["setups"]
     assert all(row["n"] != 4 for row in dch.status(store)["rows"])          # gone from Sistema
     assert dch.create_channels(api=api, path=store)["deleted"] == []         # nothing more to do
+
+
+def test_stocks_get_their_own_channel_and_nothing_else_is_touched(store):
+    api = FakeDiscord()
+    api("POST", "/guilds/g1/channels", {"name": "Set ups", "type": 4})
+    api("POST", "/guilds/g1/channels", {"name": "set-up-14-fvg-1h", "type": 0, "parent_id": "101"})
+    r = dch.create_channels(api=api, path=store, only=dch.STOCKS)
+    names = {c["name"] for c in api.channels}
+    assert r["made"] == ["Acciones swing"] and r["deleted"] == []
+    assert names == {"Set ups", "set-up-14-fvg-1h", "acciones-swing"}
+    ev = OutputEvent.from_note("t", "x", 1, "swing:3")
+    assert dch.webhook_for(dch.setup_of(ev, 1), store).startswith("https://discord.com/api/webhooks/")
+    assert next(x for x in dch.status(store)["rows"] if x["n"] == dch.STOCKS)["channel"] == "acciones-swing"

@@ -239,6 +239,18 @@ class SwingBot:
         finally:
             self.busy = None
 
+    def test(self, now=None) -> None:
+        """The "Probar" button: a real price and a message, and if the market
+        is not open, the whole search again."""
+        now = pd.Timestamp(now or pd.Timestamp.now(tz="UTC")).tz_convert(NY)
+        b = self._bars("QQQ")                                   # raises if Yahoo does not answer
+        with self._lock:
+            self._say("✅ Prueba del bot de acciones",
+                      f"Yahoo responde: QQQ ${float(b['close'].iloc[-1]):,.2f} ({b.index[-1]:%d-%m %H:%M}, hora de NY). "
+                      "Si lees esto, los avisos te llegan aquí.", 0x3498DB)
+            self.state["scanned"], self._retry = None, None
+            self._save()
+
     # -- after the close: what to buy tomorrow ----------------------------- #
     def scan(self, now: pd.Timestamp) -> None:
         P = _portafolio()
@@ -272,8 +284,13 @@ class SwingBot:
             p["news"] = self._news(p["ticker"])
         with self._lock:
             s["pending"], s["scanned"], s["found"] = picks, day.isoformat(), len(found)
+            s["looked"] = len(fresh)
             for p in picks:
                 self._say(*self._buy_text(p, size), YELLOW)
+            if not picks:                                      # so silence never looks like a failure
+                self._say("🔎 Acciones · hoy no hay compra",
+                          f"Revisé {len(fresh)} acciones y ETFs con el cierre del {day:%d-%m} y ninguna cumple las reglas. "
+                          "Vuelvo a mirar después del próximo cierre.", 0x95A5A6)
             self._save()
 
     @staticmethod

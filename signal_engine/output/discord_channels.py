@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[2]
 STORE = ROOT / "data_store" / "discord_channels.json"
 API = "https://discord.com/api/v10"
 CATEGORY = "Set ups"
+STOCKS = "acciones"
 WEBHOOK_NAME = "GHOST"
 TOKEN_ENV = "DISCORD_BOT_TOKEN"
 CHANNEL_ENV = "DISCORD_BOT_CHANNEL_ID"
@@ -66,6 +67,13 @@ def setups() -> list[dict]:
     return sorted(out, key=lambda s: s["n"])
 
 
+def stocks() -> dict:
+    """The stock swing alerts (swing.py): a channel of their own too."""
+    from ..swing import enabled
+    return {"n": STOCKS, "id": "swing", "label": "Acciones swing", "on": enabled(), "retired": False,
+            "about": "Qué acción comprar y cuándo vender: stop, objetivo y noticias. En papel."}
+
+
 def _load(path: Path = STORE) -> dict:
     try:
         m = path.stat().st_mtime
@@ -94,7 +102,7 @@ def webhook_for(n: int | None, path: Path = STORE) -> str | None:
     return ((_load(path).get("setups") or {}).get(str(n)) or {}).get("webhook")
 
 
-def setup_of(event, main_setup: int | None) -> int | None:
+def setup_of(event, main_setup: int | None) -> int | str | None:
     """Which set up a message belongs to (None = the general channel)."""
     if event.kind in _TRADE_KINDS:
         return main_setup
@@ -103,6 +111,8 @@ def setup_of(event, main_setup: int | None) -> int | None:
     parts = event.dedup_key.split(":")[1:]               # "note:<key>"
     if len(parts) > 1 and parts[0] == "setup":
         return {s["id"]: s["n"] for s in setups()}.get(parts[1])
+    if parts and parts[0] == "swing":
+        return STOCKS
     if parts and parts[0] in _ORBIT_OWN:                  # ORBIT's own trades
         return main_setup
     return None
@@ -114,7 +124,7 @@ def status(path: Path = STORE) -> dict:
     have = data.get("setups") or {}
     rows = [{"n": s["n"], "label": s["label"], "on": s["on"],
              "channel": (have.get(str(s["n"])) or {}).get("name")}
-            for s in setups() if not s.get("retired")]
+            for s in [*setups(), stocks()] if not s.get("retired")]
     return {"bot": bool(os.environ.get(TOKEN_ENV, "").strip()), "rows": rows,
             "history": data.get("history") or {}, "error": data.get("error")}
 
@@ -176,11 +186,13 @@ def _guild(api) -> str:
     return str(guilds[0]["id"])
 
 
-def create_channels(api=_api, path: Path = STORE, only_on: bool = True) -> dict:
+def create_channels(api=_api, path: Path = STORE, only_on: bool = True,
+                    only: int | str | None = None) -> dict:
     """Category + one channel and webhook per set up that is on. Running it
     again only adds what is missing (a channel deleted by hand is made again),
     and deletes the channels of the set ups that were retired: the ones the
-    bot made, inside its "Set ups" category, never any other channel."""
+    bot made, inside its "Set ups" category, never any other channel.
+    `only` = just that one (nothing else is made, nothing is deleted)."""
     with _lock:
         data = dict(_load(path))
         try:
@@ -192,7 +204,9 @@ def create_channels(api=_api, path: Path = STORE, only_on: bool = True) -> dict:
                 cat = api("POST", f"/guilds/{guild}/channels", {"name": CATEGORY, "type": 4})
             have = dict(data.get("setups") or {})
             made = []
-            for s in setups():
+            for s in [*setups(), stocks()]:
+                if only is not None and s["n"] != only:
+                    continue
                 if only_on and not s["on"]:
                     continue
                 row = have.get(str(s["n"])) or {}
@@ -218,7 +232,7 @@ def create_channels(api=_api, path: Path = STORE, only_on: bool = True) -> dict:
             # retired set ups: their channel goes (with its messages)
             deleted = []
             for s in setups():
-                if not s.get("retired"):
+                if only is not None or not s.get("retired"):
                     continue
                 row = have.pop(str(s["n"]), None) or {}
                 ids = {str(row["channel"])} if row.get("channel") else set()

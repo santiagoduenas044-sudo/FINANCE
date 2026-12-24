@@ -762,9 +762,35 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
             raise HTTPException(status_code=404, detail="Los avisos de acciones están apagados (BOT_SWING).")
         return bot
 
+    def _swing_state() -> dict:
+        from ..output import discord_channels as dch
+        row = next((r for r in dch.status()["rows"] if r["n"] == dch.STOCKS), {})
+        return {**_swing().view(), "channel": row.get("channel")}
+
     @app.get("/api/swing")
     def swing_view() -> dict:
-        return _swing().view()
+        return _swing_state()
+
+    @app.post("/api/swing/test")
+    def swing_test() -> dict:
+        """A real price and a message on Discord, and the search again."""
+        try:
+            _swing().test()
+        except HTTPException:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(status_code=502, detail=f"Yahoo no respondió ({type(exc).__name__}). Prueba en unos minutos.")
+        return _swing_state()
+
+    @app.post("/api/swing/channel")
+    def swing_channel() -> dict:
+        """Only the stocks' own Discord channel; the others are not touched."""
+        from ..output import discord_channels as dch
+        try:
+            dch.create_channels(only=dch.STOCKS)
+        except dch.ChannelError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        return _swing_state()
 
     @app.post("/api/swing")
     def swing_set(deposito: float | None = None, on: bool | None = None) -> dict:
@@ -775,7 +801,7 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
                 _swing().set(on=on)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
-        return _swing().view()
+        return _swing_state()
 
     # -- FVG 15 on stocks (dashboard "Backtest" > Acciones), paper only ------ #
     @app.get("/api/acciones/status")
