@@ -158,3 +158,46 @@ def test_messages_and_page(tmp_path):
     ev = OutputEvent.from_note(sent[0]["title"], sent[0]["text"], sent[0]["color"], sent[0]["key"], None)
     assert category_of(ev) == "trades"
     assert TestClient(create_app(None)).get("/api/swing").status_code == 404
+
+
+def test_deposits_of_any_size_grow_the_trades(tmp_path):
+    feed = {"x": _five("2026-12-24", [[100, 100.1, 99.9, 100]])}
+    b = _bot(tmp_path, bars=lambda t: feed["x"])
+    for v in (20, 30, 50, 10):
+        b.deposit(v)
+    assert b.view()["put"] == 110 and b._size() == pytest.approx(110 / 3)
+    b.scan(ET("2026-12-23 16:30"))
+    b.state["pending"][0].update(low=95.0)
+    b.check(ET("2026-12-24 09:36"))
+    t, = b.state["open"]
+    assert t["usd"] == pytest.approx(110 / 3) and b.state["cash"] == pytest.approx(220 / 3)
+    assert b.view()["value"] == pytest.approx(110, abs=.05) and b._size() == pytest.approx(110 / 3)
+    feed["x"] = _five("2026-12-28", [[120, 121, 119, 120]])       # far over the target
+    b.check(ET("2026-12-28 09:36"))
+    v = b.view()
+    assert not v["open"] and v["cash"] == v["value"] == pytest.approx(110 + v["total"]) and v["total"] > 5
+    b.deposit(-10)
+    assert b.view()["put"] == 100
+    for bad in (-10_000, 0, float("nan")):
+        with pytest.raises(ValueError):
+            b.deposit(bad)
+
+
+def test_little_money_goes_to_one_trade_and_none_waits(tmp_path):
+    b = _bot(tmp_path, tickers=("AAA", "BBB", "CCC"))
+    b.deposit(20)
+    b.scan(ET("2026-12-23 17:00"))
+    assert len(b.state["pending"]) == 1 and b._size() == 20
+    b.deposit(-15)
+    b.scan(ET("2026-12-23 17:00"))
+    assert not b.state["pending"] and b.job(ET("2026-12-23 18:00")) is None
+    b.deposit(50)                                                 # new money: it looks again
+    assert b.job(ET("2026-12-23 18:00")) == "scan"
+
+
+def test_practice_trades_never_touch_the_account(tmp_path):
+    b = _bot(tmp_path, bars=lambda t: _five("2026-12-28", [[90, 91, 89, 90]]))
+    _open(b)
+    b.deposit(60)
+    b.check(ET("2026-12-28 09:36"))
+    assert b.state["closed"][0]["pnl"] < 0 and b.view()["value"] == 60

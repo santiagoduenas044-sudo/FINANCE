@@ -767,9 +767,12 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
         return _swing().view()
 
     @app.post("/api/swing")
-    def swing_set(usd: float | None = None, on: bool | None = None) -> dict:
+    def swing_set(deposito: float | None = None, on: bool | None = None) -> dict:
         try:
-            _swing().set(usd=usd, on=on)
+            if deposito is not None:
+                _swing().deposit(deposito)
+            if on is not None:
+                _swing().set(on=on)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
         return _swing().view()

@@ -10,8 +10,9 @@ config/portafolio_lista.txt. Only buys, no leverage, 3 positions at most.
   * every 10 minutes it checks the open ones and says SELL as soon as the stop
     or the target is touched, or when its days are over.
 
-Every trade uses the same dollars (30 by default), so the record shows what
-following the alerts would have given. It never places an order. BOT_SWING=off
+The account: the person writes down each deposit, of any size, and the cash is
+split between the free places (a third each with nothing open); what a sale
+brings back is used again. Before the first deposit every trade is $30. It never places an order. BOT_SWING=off
 turns it off. State: data_store/swing.json.
 """
 from __future__ import annotations
@@ -36,6 +37,7 @@ log = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[1]
 NY = "America/New_York"
 MAX_OPEN, SLIP, EVERY_MIN = 3, 0.0005, 10
+MIN_POS = 10.0                 # under this a place is too small: fewer, bigger ones
 GREEN, RED, YELLOW = 0x2ECC71, 0xE74C3C, 0xF1C40F
 WHY = {"super caída": "Todo el mercado cayó 10 % o más desde su máximo del año y empezó a rebotar.",
        "caída fuerte": "Cayó 7 % o más en un día, dentro de una subida larga, y empezó a rebotar.",
@@ -126,6 +128,7 @@ class SwingBot:
         self._retry: pd.Timestamp | None = None
         self.busy = self.error = None
         self.state = {"on": True, "usd": 30.0, "scanned": None, "checked": None,
+                      "cash": 0.0, "deposits": [],
                       "pending": [], "open": [], "closed": [], "outbox": [], "seq": 0}
         try:
             self.state.update(json.loads(self.path.read_text()))
@@ -139,12 +142,32 @@ class SwingBot:
         tmp.write_text(json.dumps(self.state, indent=1))
         tmp.replace(self.path)
 
-    def set(self, *, usd: float | None = None, on: bool | None = None) -> None:
+    def deposit(self, usd: float, day=None) -> None:
+        """Money that went into (or, below zero, out of) the account."""
         with self._lock:
-            if usd is not None:
-                if not 5 <= usd <= 100_000:
-                    raise ValueError("Los dólares por trade deben estar entre $5 y $100,000.")
-                self.state["usd"] = float(usd)
+            s = self.state
+            if not usd or not -1_000_000 <= usd <= 1_000_000:       # also refuses NaN
+                raise ValueError("Escribe cuánto metiste, por ejemplo 20.")
+            if usd < 0 and -usd > s["cash"] + 0.005:
+                raise ValueError(f"Solo hay ${s['cash']:,.2f} sin usar para retirar.")
+            s["cash"] = round(max(0.0, s["cash"] + usd), 6)
+            s["deposits"].append({"day": str(day or pd.Timestamp.now(tz=NY).date()), "usd": round(float(usd), 2)})
+            if s.get("no_cash"):                                    # look again, now it can buy
+                s["scanned"], s["no_cash"] = None, False
+            self._save()
+
+    def _size(self) -> float:
+        """Dollars of the next trade; 0 = no money for one."""
+        s, room = self.state, MAX_OPEN - len(self.state["open"])
+        if room <= 0:
+            return 0.0
+        if not s["deposits"]:
+            return s["usd"]
+        part = s["cash"] / room
+        return part if part >= MIN_POS else s["cash"] if s["cash"] >= MIN_POS else 0.0
+
+    def set(self, *, on: bool | None = None) -> None:
+        with self._lock:
             if on is not None:
                 self.state["on"] = bool(on)
             self._save()
@@ -157,6 +180,12 @@ class SwingBot:
         s["total"] = sum(t["pnl"] for t in s["closed"])
         s["won"] = len(won) / len(s["closed"]) if s["closed"] else None
         s["n"], s["closed"] = len(s["closed"]), s["closed"][-40:][::-1]
+        mine = [t for t in s["open"] if t.get("mine")]
+        s["put"] = sum(d["usd"] for d in s["deposits"])
+        s["value"] = s["cash"] + sum(t["usd"] * t["last"] / t["entry"] for t in mine)
+        s["deposits"] = s["deposits"][-12:][::-1]
+        with self._lock:
+            s["size"] = self._size()
         return {**s, "max_open": MAX_OPEN, "busy": self.busy, "error": self.error}
 
     def _say(self, title: str, text: str, color: int) -> None:
@@ -215,8 +244,9 @@ class SwingBot:
         P = _portafolio()
         day = last_session(now)
         with self._lock:
-            if len(self.state["open"]) >= MAX_OPEN:            # nothing could be bought
-                self.state.update(pending=[], scanned=day.isoformat(), found=None)
+            if not self._size():                               # nothing could be bought
+                self.state.update(pending=[], scanned=day.isoformat(), found=None,
+                                  no_cash=len(self.state["open"]) < MAX_OPEN)
                 return self._save()
         names = [*P.ETFS, *P.STOCKS, *P.watchlist()]
         data = self._load(names) if self._load else P.load(names, offline=False)
@@ -227,7 +257,10 @@ class SwingBot:
         sig = {t: P.signals(df.loc[:d]) for t, df in fresh.items()}
         with self._lock:
             s = self.state
+            size = self._size()
             room = MAX_OPEN - len(s["open"])
+            if s["deposits"] and size:
+                room = min(room, int(s["cash"] / size + 1e-6))
             found = P.candidates(sig, d, {t["ticker"] for t in s["open"]})
             picks = []
             for t, stop, _side, kind in found[:max(0, room)]:
@@ -240,7 +273,7 @@ class SwingBot:
         with self._lock:
             s["pending"], s["scanned"], s["found"] = picks, day.isoformat(), len(found)
             for p in picks:
-                self._say(*self._buy_text(p, s["usd"]), YELLOW)
+                self._say(*self._buy_text(p, size), YELLOW)
             self._save()
 
     @staticmethod
@@ -254,7 +287,7 @@ class SwingBot:
         news = "\n".join(f"📰 {t}" for t in p["news"])
         return (f"🟡 Posible compra · {p['ticker']} · en la próxima apertura",
                 f"**{p['kind'].capitalize()}.** {WHY[p['kind']]}\n"
-                f"Cerró en ${p['close']:,.2f}. Con **${usd:,.0f}**, más o menos:\n"
+                f"Cerró en ${p['close']:,.2f}. Con **${usd:,.2f}**, más o menos:\n"
                 + self._numbers(p["close"], p["stop"], p["target"], usd)
                 + f"\n• Si no toca ninguno, se vende a los {P.KINDS[p['kind']][2]} días de mercado.\n"
                 f"En la prueba, este tipo ganó {won} de cada 100 ({n} trades).\n"
@@ -278,15 +311,20 @@ class SwingBot:
                 s["pending"].remove(p)
                 if last_session(today) != date.fromisoformat(p["seen"]):
                     continue                                   # an old signal (the Mac was off)
+                usd, mine = self._size(), bool(s["deposits"])
+                if not usd:
+                    continue
                 px = float(b["open"].iloc[0]) * (1 + SLIP)
                 risk = min(max(px - p["low"], 0.03 * px), P.KINDS[p["kind"]][1] * px)
                 t = {"ticker": p["ticker"], "kind": p["kind"], "in": b.index[0].isoformat(), "entry": px,
-                     "stop": px - risk, "target": px + 2 * risk, "usd": s["usd"], "days": P.KINDS[p["kind"]][2],
+                     "stop": px - risk, "target": px + 2 * risk, "usd": usd, "mine": mine, "days": P.KINDS[p["kind"]][2],
                      "seen": None, "last": px}
+                if mine:
+                    s["cash"] = max(0.0, s["cash"] - usd)
                 s["open"].append(t)
                 opened.append(t)
                 self._say(f"🟢 Compra · {t['ticker']} · ${px:,.2f}",
-                          f"El bot la compró en papel con ${t['usd']:,.0f}. Números finales:\n"
+                          f"El bot la compró en papel con ${t['usd']:,.2f}. Números finales:\n"
                           + self._numbers(px, t["stop"], t["target"], t["usd"])
                           + "\nSi ya está lejos de ese precio, mejor no la persigas.", GREEN)
             for t in opened:
@@ -320,6 +358,8 @@ class SwingBot:
     def _sell(self, t: dict, px: float, why: str, ts) -> None:
         pnl = t["usd"] * (px / t["entry"] - 1)
         self.state["open"].remove(t)
+        if t.get("mine"):
+            self.state["cash"] += t["usd"] + pnl
         self.state["closed"].append({k: t[k] for k in ("ticker", "kind", "in", "entry", "usd")}
                                     | {"out": ts.isoformat(), "exit": px, "why": why, "pnl": pnl})
         say = {"stop": "Tocó el stop.", "objetivo": "¡Llegó al objetivo!", "tiempo": "Se cumplió su tiempo."}[why]

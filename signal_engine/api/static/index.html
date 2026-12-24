@@ -1044,8 +1044,10 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
     <div data-pane="bots:swing">
       <div class="card mb"><h3>Swing en acciones <span class="r" id="sw-state">—</span></h3><div class="body">
         <p class="foot" style="margin-top:0">Después del cierre revisa unas 130 acciones y ETFs y te avisa en Discord qué comprar en la próxima apertura, con stop y objetivo. Tú compras a mano; aquí lo lleva en papel.</p>
-        <div class="btform owner-only"><label>Dólares por trade<input type="number" id="sw-usd" min="5" step="5" inputmode="decimal" style="width:120px"></label>
-          <button type="button" id="sw-save">Guardar</button><button type="button" class="pbtn" id="sw-on" style="margin-left:0">—</button></div></div></div>
+        <dl class="cofacts" id="sw-acct" style="margin-bottom:14px"></dl>
+        <div class="btform owner-only"><label>¿Cuánto metiste? $<input type="number" id="sw-usd" step="1" inputmode="decimal" placeholder="20" style="width:120px"></label>
+          <button type="button" id="sw-save">Agregar</button><button type="button" id="sw-out">Retirar</button><button type="button" class="pbtn" id="sw-on" style="margin-left:0">—</button></div>
+        <p class="foot" id="sw-size"></p></div></div>
       <div id="sw-body"></div></div>
     <div data-pane="bots:versions"><div class="bots" id="hub-bots"><div class="card"><div class="empty">Cargando…</div></div></div></div>
     <div data-pane="bots:strats">
@@ -2643,6 +2645,7 @@ $("fo-acc").addEventListener("click", e => { const b = e.target.closest("button[
 document.querySelector('.subt[data-g="bt"]').addEventListener("click", e => { if (e.target.closest('[data-p="fo"]')) foLoad(); });
 // Swing in stocks: live alerts, paper
 const SW = { d: null };
+const usdD = v => "$" + num(v, 2);
 const swUsd = v => `${v < 0 ? "−" : "+"}$${num(Math.abs(v), 2)}`, SW_WHY = { stop: "stop", objetivo: "objetivo", tiempo: "se cumplió el tiempo" };
 async function swLoad() {
   try { SW.d = await api("/api/swing"); swPaint(); }
@@ -2651,7 +2654,10 @@ async function swLoad() {
 function swPaint() {
   const d = SW.d, R = `style="text-align:right"`;
   $("sw-state").textContent = !d.on ? "apagado" : d.busy === "scan" ? "revisando las acciones…" : d.error ? "⚠ " + d.error : d.scanned ? `última revisión: ${coDate(d.scanned)}` : "esperando la primera revisión";
-  if (document.activeElement !== $("sw-usd")) $("sw-usd").value = d.usd;
+  const has = d.deposits.length > 0, gain = d.value - d.put;
+  $("sw-acct").innerHTML = has ? [["Pusiste", usdD(d.put)], ["Vale ahora", usdD(d.value)], ["Ganancia", swUsd(gain), cls(gain)], ["Sin usar", usdD(d.cash)]].map(([k, v, c]) => `<div><dt>${k}</dt><dd class="${c || ""}">${v}</dd></div>`).join("") : "";
+  $("sw-size").innerHTML = !has ? "Anota lo que entró a tu cuenta, del monto que sea: 20, 30, 50… El bot reparte el dinero entre 3 trades. Mientras no anotes nada, practica con $30 por trade."
+    : (d.open.length >= d.max_open ? "" : d.size ? `El próximo trade sería de <b>${usdD(d.size)}</b>. ` : "No queda dinero sin usar para otro trade (mínimo $10). ") + `Depósitos: ${d.deposits.map(x => `${coDate(x.day)} ${x.usd < 0 ? "−" : "+"}$${num(Math.abs(x.usd), x.usd % 1 ? 2 : 0)}`).join(" · ")}`;
   $("sw-on").textContent = d.on ? "Apagar avisos" : "Encender avisos";
   const card = (t, body, r = "") => `<div class="card mb"><h3>${t}<span class="r">${r}</span></h3><div class="body">${body}</div></div>`;
   const px = v => "$" + num(v, 2), row = t => { const g = t.usd * (t.last / t.entry - 1);
@@ -2663,7 +2669,9 @@ function swPaint() {
     + card("Cerradas", d.closed.length ? `<div class="scroll"><table><thead><tr><th></th><th>Salió</th><th>Por</th><th ${R}>Resultado</th></tr></thead><tbody>${d.closed.map(t => `<tr><td><b style="color:var(--ink-1)">${esc(t.ticker)}</b></td><td style="white-space:nowrap">${coDate(t.out.slice(0, 10))}</td><td>${SW_WHY[t.why] || esc(t.why)}</td><td class="num ${cls(t.pnl)}" ${R}>${swUsd(t.pnl)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">Todavía ninguna.</div>`, d.n ? `${d.n} trades · ${pct(d.won, 0)} ganados · ${swUsd(d.total)}` : "");
 }
 async function swSet(q) { try { SW.d = await api("/api/swing?" + new URLSearchParams(q), { method: "POST" }); swPaint(); } catch (e) { $("sw-state").textContent = "⚠ " + e.message; } }
-$("sw-save").onclick = () => swSet({ usd: $("sw-usd").value });
+const swMoney = k => async () => { const v = Number($("sw-usd").value); if (!(v > 0)) { $("sw-usd").focus(); return; }
+  $("sw-save").disabled = $("sw-out").disabled = true; await swSet({ deposito: k * v }); $("sw-usd").value = ""; $("sw-save").disabled = $("sw-out").disabled = false; };
+$("sw-save").onclick = swMoney(1); $("sw-out").onclick = swMoney(-1);
 $("sw-on").onclick = () => SW.d && swSet({ on: !SW.d.on });
 const swSeen = () => S.view === "bots" && !document.querySelector('[data-pane="bots:swing"]').classList.contains("sub-off");
 document.querySelector('.subt[data-g="bots"]').addEventListener("click", e => { if (e.target.closest('[data-p="swing"]')) swLoad(); });
