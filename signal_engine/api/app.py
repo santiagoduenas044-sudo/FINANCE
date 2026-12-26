@@ -33,6 +33,7 @@ from . import maintenance
 from .backtest import STRATEGY_INFO, BacktestError, BacktestManager
 from .lab import LabError, LabManager
 from .acciones import StocksManager
+from .pdfs import PdfMaker
 from .portafolio import PortfolioError, PortfolioManager
 from .accounts import COOKIE, SESSION_DAYS, AccountError, Accounts, Throttle
 from .practice import PRACTICE_PATHS, PracticeKey, write_env_value
@@ -716,24 +717,34 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
                          "cuts": r["cuts"]})
         return {"cuts": CUTS, "rows": sorted(rows, key=lambda r: -r["total"])}
 
-    @app.get("/api/backtest/pdf")
-    def backtest_pdf(run: str | None = None, like: str | None = None) -> Response:
-        """One saved run as a PDF, or every set up compared (`like` = over the
-        same dates as that run)."""
-        from ..output.backtest_pdf import build_backtest_pdf, pick
+    pdfs = PdfMaker(backtests)
+
+    def _pdf_ids(run: str | None, like: str | None) -> list[str]:
+        """One saved run, or every set up over the same dates as `like`."""
+        from ..output.backtest_pdf import pick
         try:
             ids = [run] if run else pick(backtests.runs(), like)
             if not ids:
                 raise BacktestError("Todavía no hay pruebas guardadas.")
-            data = [_with_cuts(i) for i in ids]
+            for i in ids if run else []:
+                backtests.get(i)                       # a bad id is a 404
         except BacktestError as exc:
             raise HTTPException(status_code=404, detail=str(exc))
-        try:
-            pdf = build_backtest_pdf(data)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc))
+        return ids
+
+    @app.get("/api/backtest/pdf/status")
+    def backtest_pdf_status(run: str | None = None, like: str | None = None) -> dict:
+        """Ready, being made (this starts it) or failed: the page asks every
+        couple of seconds, so a slow PDF never runs into the browser's limit."""
+        return pdfs.ask(_pdf_ids(run, like))
+
+    @app.get("/api/backtest/pdf")
+    def backtest_pdf(run: str | None = None, like: str | None = None) -> Response:
+        f = pdfs.path(_pdf_ids(run, like))
+        if not f.exists():
+            raise HTTPException(status_code=409, detail="El PDF todavía no está listo.")
         name = f"backtest-{run}" if run else "backtest-set-ups"
-        return Response(pdf, media_type="application/pdf", headers={
+        return Response(f.read_bytes(), media_type="application/pdf", headers={
             "Content-Disposition": f'attachment; filename="{name}.pdf"',
             "Cache-Control": "no-store"})
 

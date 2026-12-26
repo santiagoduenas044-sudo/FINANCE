@@ -3856,24 +3856,42 @@ async function openPdf(file) {
   setTimeout(() => URL.revokeObjectURL(url), 120000);
 }
 // path() and name() are read at the tap, so the button follows what is on screen
-function pdfButton(id, path, name) {
+// wait(): resolves when the file can be asked for. If that took a while, or on
+// an iPhone, the button asks for a second tap: browsers only save after a fresh one.
+function savePdf(file) {
+  const u = URL.createObjectURL(file);
+  const a = Object.assign(document.createElement("a"), { href: u, download: file.name });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 60000);
+}
+async function btPdfWait(url, say) {
+  const ask = url.replace("/api/backtest/pdf", "/api/backtest/pdf/status"), t0 = Date.now();
+  for (let bad = 0; ;) {
+    let st = null;
+    try { st = await api(ask); bad = 0; } catch (e) { if (++bad > 4) throw e; }        // a hiccup of the connection is not the end
+    if (st?.state === "ready") return;
+    if (st?.state === "failed") throw new Error(st.error || "falló al crearlo");
+    say(`Preparando PDF… ${Math.round((Date.now() - t0) / 1000)} s`);
+    await new Promise(r => setTimeout(r, 2000));
+  }
+}
+function pdfButton(id, path, name, wait) {
   const b = $(id), was = b.textContent;
   let ready = null, readyFor = null;
   b.addEventListener("click", async () => {
     const url = path();
-    if (ready && readyFor === url) { const f = ready; ready = null; b.textContent = was; await openPdf(f); return; }
+    if (ready && readyFor === url) { const f = ready; ready = null; b.textContent = was; if (IOS) await openPdf(f); else savePdf(f); return; }
     ready = null; b.disabled = true; b.textContent = "Preparando PDF…";
+    const t0 = Date.now(), fname = name();
     try {
+      if (wait) await wait(url, t => { b.textContent = t; });
       const r = await api(url, { raw: true });
-      const file = new File([await r.blob()], name(), { type: "application/pdf" });
-      if (IOS) {
+      const file = new File([await r.blob()], fname, { type: "application/pdf" });
+      if (IOS || Date.now() - t0 > 4000) {
         ready = file; readyFor = url;
-        b.textContent = "Abrir / guardar el PDF";
+        b.textContent = IOS ? "Abrir / guardar el PDF" : "Listo: guardar el PDF";
       } else {
-        const u = URL.createObjectURL(file);
-        const a = Object.assign(document.createElement("a"), { href: u, download: file.name });
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(u), 60000);
+        savePdf(file);
         b.textContent = was;
       }
     } catch (err) { b.textContent = "⚠ No se pudo: " + err.message; setTimeout(() => (b.textContent = was), 6000); }
@@ -3883,9 +3901,9 @@ function pdfButton(id, path, name) {
 }
 pdfButton("j-pdf", () => "/api/record.pdf", () => `record-set-ups-${fmtDate.format(new Date())}.pdf`);
 const btPdfAll = pdfButton("bt-pdf-all", () => "/api/backtest/pdf" + (BT.sel ? "?like=" + encodeURIComponent(BT.sel) : ""),
-  () => `backtest-set-ups-${BT.data?.meta ? BT.data.meta.start + "-a-" + BT.data.meta.end : fmtDate.format(new Date())}.pdf`);
+  () => `backtest-set-ups-${BT.data?.meta ? BT.data.meta.start + "-a-" + BT.data.meta.end : fmtDate.format(new Date())}.pdf`, btPdfWait);
 const btPdfReset = pdfButton("bt-pdf-one", () => "/api/backtest/pdf?run=" + encodeURIComponent(BT.sel || ""),
-  () => `backtest-${String(BT.data?.meta?.strategy || BT.sel).split(" · ")[0].toLowerCase().replace(/[^a-z0-9]+/g, "-")}.pdf`);
+  () => `backtest-${String(BT.data?.meta?.strategy || BT.sel).split(" · ")[0].toLowerCase().replace(/[^a-z0-9]+/g, "-")}.pdf`, btPdfWait);
 function jStats(T) {
   const n = T.length, v = T.reduce((s, t) => s + (t.net_usd || 0), 0);
   const W = T.filter(t => (t.net_usd || 0) > 0), L = T.filter(t => (t.net_usd || 0) < 0);

@@ -1,5 +1,6 @@
 """The backtests as a PDF (signal_engine/output/backtest_pdf.py)."""
 import json
+import time
 
 import numpy as np
 import pandas as pd
@@ -55,16 +56,34 @@ def test_pdf_endpoint(tmp_path):
     mgr.dir.mkdir(parents=True)
     (mgr.dir / "x1.json").write_text(json.dumps(_run([10, -5, 7])))
     (mgr.dir / "x2.json").write_text(json.dumps(_run([9, -5, 7], "Set up 5 · FVG 15 CALMA")))
+
+    def get(q):
+        for _ in range(300):
+            st = c.get("/api/backtest/pdf/status" + q).json()
+            if st["state"] != "working":
+                break
+            time.sleep(.1)
+        assert st == {"state": "ready"}, st
+        return c.get("/api/backtest/pdf" + q)
+    assert c.get("/api/backtest/pdf?run=x1").status_code == 409          # nobody asked for it yet
     for q in ("", "?run=x1"):
-        r = c.get("/api/backtest/pdf" + q)
+        r = get(q)
         assert r.status_code == 200 and r.content.startswith(b"%PDF")
         assert "attachment" in r.headers["content-disposition"]
-    assert c.get("/api/backtest/pdf?run=nope").status_code == 404
+    assert c.get("/api/backtest/pdf/status?run=nope").status_code == 404
+    old = len(list((mgr.dir / "pdf").glob("*.pdf")))
     _csv(mgr.dir / "x1.shadow.csv")
     d = c.get("/api/backtest/cuando?like=x2").json()
     by = {x["label"]: x["cuts"] for x in d["rows"]}
     assert set(by["Set up 1"]) == set(d["cuts"]) and by["Set up 5"]["hora"]["years"] is None
-    assert c.get("/api/backtest/pdf?like=x1").status_code == 200
+    assert get("?like=x1").status_code == 200 and len(list((mgr.dir / "pdf").glob("*.pdf"))) == old + 1   # new data, new file
+    (mgr.dir / "x3.json").write_text(json.dumps({**_run([1]), "equity": []}))
+    for _ in range(300):
+        st = c.get("/api/backtest/pdf/status?run=x3").json()
+        if st["state"] != "working":
+            break
+        time.sleep(.1)
+    assert st["state"] == "failed" and "no tiene trades" in st["error"]
 
 
 

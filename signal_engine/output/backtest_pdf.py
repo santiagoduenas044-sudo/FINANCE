@@ -448,3 +448,24 @@ def build_backtest_pdf(runs: list[dict], now=None) -> bytes:
             _foot(fig, i, made)
             pdf.savefig(fig)
     return buf.getvalue()
+
+
+def main() -> int:
+    """python -m signal_engine.output.backtest_pdf <folder> <out.pdf> <run id>...
+    The dashboard builds the PDF this way, in a process of its own: 12 set ups
+    over 16 years take a while, and the live bot must not wait for it."""
+    import json
+    import sys
+    folder, out, ids = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:]
+    runs = []
+    for i in ids:
+        run, csv = json.loads((folder / f"{i}.json").read_text()), folder / f"{i}.shadow.csv"
+        runs.append({**run, "cuts": cuts(run, csv if csv.exists() else None)})
+    tmp = out.with_suffix(".part")
+    tmp.write_bytes(build_backtest_pdf(runs))
+    tmp.replace(out)                                 # whole or not there at all
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
