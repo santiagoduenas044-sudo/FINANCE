@@ -8,13 +8,14 @@ signal). Everything is in dollars of the run's position, costs included.
 from __future__ import annotations
 
 import functools
+import logging
 import re
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-NY = "America/New_York"
+log = logging.getLogger(__name__)
 DAYS = ("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom")
 MOVES = ("Poco", "Medio", "Mucho")
 PLAN = "Plan"
@@ -25,7 +26,7 @@ QQQ = Path(__file__).resolve().parents[2] / "market_data" / "daily" / "QQQ.csv"
 def _table(year, bucket, usd, cols=None) -> dict:
     """{"cols", "all": {bucket: [usd, trades]}, "years": {year: {bucket: [usd, trades]}}}"""
     df = pd.DataFrame({"y": np.asarray(year), "b": np.asarray(bucket, dtype=object), "v": np.asarray(usd, float)})
-    df = df[df["b"].notna() & df["v"].notna()]
+    df = df[df["b"].notna() & df["v"].notna() & df["y"].notna()]
     cell = lambda g: [float(g.sum()), int(len(g))]                    # noqa: E731
     years: dict = {}
     for (y, b), g in df.groupby(["y", "b"])["v"]:
@@ -64,24 +65,53 @@ def cuts(run: dict, csv: Path | None, qqq: Path = QQQ) -> dict:
     if rows is None or rows.empty:
         return out
     cost = rows["cost_pts"] if "cost_pts" in rows else (run.get("meta") or {}).get("cost_points") or 0.0
-    usd, year = (rows["pnl_pts"] - cost) * pv, rows["year"]
-    hours = rows["hour"].astype(int)
-    out["hora"] = _table(year, hours.map(lambda h: f"{h}h"), usd, [f"{h}h" for h in sorted(hours.unique())])
-    out["dia"] = _table(year, rows["weekday"].astype(int).map(lambda d: DAYS[d]), usd, DAYS)
-    out["lado"] = _table(year, rows["direction"].map({"LONG": "Compras", "SHORT": "Ventas"}), usd, ("Compras", "Ventas"))
-    px = _price(rows, qqq)
-    if px is not None and len(rows) >= 30:
-        # the stop follows the last 15-minute candles, so stop / price = how
-        # much the market was moving; three groups of the same size
-        size = rows["risk_pts"] / px
-        out["movimiento"] = _table(year, pd.cut(size, [-1, *size.quantile([1 / 3, 2 / 3]), np.inf],
-                                                labels=MOVES).astype(object), usd, MOVES)
-    tps = sorted((c for c in rows if re.fullmatch(r"tp:[\d.]+", c)), key=lambda c: float(c[3:]))
-    if tps:
-        parts = [(PLAN, usd), *((f"{c[3:]}×", (rows[c] - cost) * pv) for c in tps)]
-        out["objetivo"] = _table(np.tile(year, len(parts)), np.repeat([n for n, _ in parts], len(rows)),
-                                 np.concatenate([v for _, v in parts]), [n for n, _ in parts])
+    for cut, make in _MAKERS.items():
+        # a run of an older version may lack a column: that view is left out,
+        # it never takes the others (or the whole PDF) with it
+        try:
+            t = make(rows, (rows["pnl_pts"] - cost) * pv, cost, pv, qqq)
+        except (KeyError, ValueError, TypeError) as exc:
+            log.warning("cuándo ganan: sin %s (%s)", cut, exc)
+            continue
+        if t and t["all"]:
+            out[cut] = t
     return out
+
+
+def _by_hour(rows, usd, *_):
+    hours = rows["hour"].astype(int)
+    return _table(rows["year"], hours.map(lambda h: f"{h}h"), usd, [f"{h}h" for h in sorted(hours.unique())])
+
+
+def _by_day(rows, usd, *_):
+    return _table(rows["year"], rows["weekday"].astype(int).map(lambda d: DAYS[d]), usd, DAYS)
+
+
+def _by_side(rows, usd, *_):
+    return _table(rows["year"], rows["direction"].map({"LONG": "Compras", "SHORT": "Ventas"}), usd, ("Compras", "Ventas"))
+
+
+def _by_move(rows, usd, _cost, _pv, qqq):
+    px = _price(rows, qqq)
+    if px is None or len(rows) < 30:
+        return None
+    # the stop follows the last 15-minute candles, so stop / price = how much
+    # the market was moving; three groups of the same size (by rank: many equal
+    # stops, as with the 10-point floor of the old years, are no problem)
+    third = (((rows["risk_pts"] / px).rank(method="first") - 1) * 3 // len(rows)).astype(int)
+    return _table(rows["year"], third.map(lambda i: MOVES[i]), usd, MOVES)
+
+
+def _by_target(rows, usd, cost, pv, _qqq):
+    tps = sorted((c for c in rows if re.fullmatch(r"tp:[\d.]+", c)), key=lambda c: float(c[3:]))
+    if not tps:
+        return None
+    parts = [(PLAN, usd), *((f"{c[3:]}×", (rows[c] - cost) * pv) for c in tps)]
+    return _table(np.tile(rows["year"], len(parts)), np.repeat([n for n, _ in parts], len(rows)),
+                  np.concatenate([v for _, v in parts]), [n for n, _ in parts])
+
+
+_MAKERS = {"hora": _by_hour, "dia": _by_day, "lado": _by_side, "movimiento": _by_move, "objetivo": _by_target}
 
 
 @functools.lru_cache(maxsize=64)

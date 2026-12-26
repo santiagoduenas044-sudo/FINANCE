@@ -70,6 +70,7 @@ def test_pdf_endpoint(tmp_path):
         r = get(q)
         assert r.status_code == 200 and r.content.startswith(b"%PDF")
         assert "attachment" in r.headers["content-disposition"]
+    assert "inline" in c.get("/api/backtest/pdf?run=x1&ver=1").headers["content-disposition"]
     assert c.get("/api/backtest/pdf/status?run=nope").status_code == 404
     old = len(list((mgr.dir / "pdf").glob("*.pdf")))
     _csv(mgr.dir / "x1.shadow.csv")
@@ -123,3 +124,16 @@ def test_the_period_of_the_chosen_run():
         return {**_run([1, 2], name, start, engine=engine), "id": i}
     runs = [r("a", "A", "2018-01-02"), r("b", "A", "2020-01-02"), r("c", "B", "2020-01-02")]
     assert pick(runs) == ["b", "c"] and pick(runs, "a") == ["a"] and pick(runs, "gone") == ["b", "c"]
+
+
+def test_a_missing_or_flat_column_only_loses_its_view(tmp_path):
+    from signal_engine.output.cuando import cuts
+    r = _run([10, -5])
+    _csv(tmp_path / "x.csv")
+    df = pd.read_csv(tmp_path / "x.csv")
+    df.assign(risk_pts=10.0).to_csv(tmp_path / "flat.csv")       # the 10-point floor of the old years
+    m = cuts(r, tmp_path / "flat.csv")["movimiento"]
+    assert [m["all"][k][1] for k in m["cols"]] == [20, 20, 19]
+    df.drop(columns="hour").to_csv(tmp_path / "old.csv")
+    c = cuts(r, tmp_path / "old.csv")
+    assert c["hora"]["years"] is None and {"dia", "lado", "objetivo"} <= set(c)

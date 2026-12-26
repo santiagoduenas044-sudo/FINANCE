@@ -701,6 +701,7 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
 .chrow.off { opacity: .55; }
 .pdfbtn { padding: 7px 12px; border-radius: 9px; border: 1px solid var(--rule); background: var(--panel-2); color: var(--ink-1);
   font: 600 12.5px var(--sans); cursor: pointer; }
+.pdflink { color: var(--amber); font-size: 13px; margin-right: 10px; white-space: nowrap; }
 .pdfbtn:hover { background: var(--panel-3); }
 .pdfbtn:disabled { opacity: .6; cursor: progress; }
 /* sub-pestañas dentro de una pantalla */
@@ -3884,7 +3885,13 @@ function pdfButton(id, path, name, wait) {
     ready = null; b.disabled = true; b.textContent = "Preparando PDF…";
     const t0 = Date.now(), fname = name();
     try {
-      if (wait) await wait(url, t => { b.textContent = t; });
+      b.parentNode.querySelector(".pdflink")?.remove();
+      if (wait) {
+        await wait(url, t => { b.textContent = t; });
+        // a plain link to the same file, for a browser that does not save it from the button
+        const q = new URL(url, location.href); q.searchParams.set("ver", "1"); if (TOKEN) q.searchParams.set("token", TOKEN);
+        b.insertAdjacentElement("beforebegin", Object.assign(document.createElement("a"), { className: "pdflink", href: q.pathname + q.search, target: "_blank", rel: "noopener", textContent: "Abrir el PDF" }));
+      }
       const r = await api(url, { raw: true });
       const file = new File([await r.blob()], fname, { type: "application/pdf" });
       if (IOS || Date.now() - t0 > 4000) {
@@ -3897,7 +3904,7 @@ function pdfButton(id, path, name, wait) {
     } catch (err) { b.textContent = "⚠ No se pudo: " + err.message; setTimeout(() => (b.textContent = was), 6000); }
     b.disabled = false;
   });
-  return () => { if (ready) { ready = null; b.textContent = was; } };     // what is on screen changed
+  return () => { b.parentNode.querySelector(".pdflink")?.remove(); if (ready) { ready = null; b.textContent = was; } };     // what is on screen changed
 }
 pdfButton("j-pdf", () => "/api/record.pdf", () => `record-set-ups-${fmtDate.format(new Date())}.pdf`);
 const btPdfAll = pdfButton("bt-pdf-all", () => "/api/backtest/pdf" + (BT.sel ? "?like=" + encodeURIComponent(BT.sel) : ""),

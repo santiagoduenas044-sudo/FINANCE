@@ -739,13 +739,13 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
         return pdfs.ask(_pdf_ids(run, like))
 
     @app.get("/api/backtest/pdf")
-    def backtest_pdf(run: str | None = None, like: str | None = None) -> Response:
+    def backtest_pdf(run: str | None = None, like: str | None = None, ver: bool = False) -> Response:
         f = pdfs.path(_pdf_ids(run, like))
         if not f.exists():
             raise HTTPException(status_code=409, detail="El PDF todavía no está listo.")
         name = f"backtest-{run}" if run else "backtest-set-ups"
         return Response(f.read_bytes(), media_type="application/pdf", headers={
-            "Content-Disposition": f'attachment; filename="{name}.pdf"',
+            "Content-Disposition": f'{"inline" if ver else "attachment"}; filename="{name}.pdf"',
             "Cache-Control": "no-store"})
 
     @app.get("/api/backtest/runs/{run_id}/report")
