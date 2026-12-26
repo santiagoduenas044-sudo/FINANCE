@@ -51,6 +51,5 @@ class PdfMaker:
             with open(logf, "w") as log:
                 self._procs[out.stem] = subprocess.Popen(
                     [self.runs.python, "-m", "signal_engine.output.backtest_pdf", str(self.runs.dir), str(out), *ids],
-                    cwd=root, env={**os.environ, "PYTHONPATH": str(root)}, stdout=log, stderr=subprocess.STDOUT,
-                    preexec_fn=(lambda: os.nice(5)) if hasattr(os, "nice") else None)
+                    cwd=root, env={**os.environ, "PYTHONPATH": str(root)}, stdout=log, stderr=subprocess.STDOUT)
             return {"state": "working"}

@@ -78,6 +78,10 @@ def test_pdf_endpoint(tmp_path):
     by = {x["label"]: x["cuts"] for x in d["rows"]}
     assert set(by["Set up 1"]) == set(d["cuts"]) and by["Set up 5"]["hora"]["years"] is None
     assert get("?like=x1").status_code == 200 and len(list((mgr.dir / "pdf").glob("*.pdf"))) == old + 1   # new data, new file
+    n = len(list((mgr.dir / "pdf").glob("*.log")))
+    _csv(mgr.dir / "x2.shadow.csv")
+    mgr._watch()                                                  # a queue that ended: its PDF starts on its own
+    assert len(list((mgr.dir / "pdf").glob("*.log"))) == n + 1
     (mgr.dir / "x3.json").write_text(json.dumps({**_run([1]), "equity": []}))
     for _ in range(300):
         st = c.get("/api/backtest/pdf/status?run=x3").json()

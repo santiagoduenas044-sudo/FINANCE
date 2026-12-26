@@ -93,6 +93,62 @@ def numbers(run: dict) -> dict:
 # --------------------------------------------------------------------------- #
 # drawing
 # --------------------------------------------------------------------------- #
+def _page_class():
+    """A Figure that writes its own texts and color cells straight to the PDF.
+    There are ~10,000 of them in 16 years of 12 set ups, and one matplotlib
+    object for each took most of the time."""
+    from matplotlib.colors import to_rgba
+    from matplotlib.figure import Figure
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.path import Path as Shape
+    from matplotlib.transforms import Affine2D
+    fonts: dict = {}
+    widths: dict = {}
+    square = Shape.unit_rectangle()
+
+    def font(size, weight, plain):
+        key = (size, weight, plain)
+        if key not in fonts:                 # the second family only for what Geist lacks
+            fonts[key] = FontProperties(family=["Geist PDF"] if plain else ["Geist PDF", "DejaVu Sans"],
+                                        size=size, weight=weight)
+        return fonts[key]
+
+    class Page(Figure):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            self.cells, self.words = [], []
+            self.patch.set_visible(False)             # it would cover the cells; paper is white
+
+        def text(self, x, y, s, fontsize=8, color=INK, ha="left", weight="normal"):
+            self.words.append((x, y, str(s), fontsize, color, ha, weight))
+
+        def cell(self, x, y, w, h, color):
+            self.cells.append((x, y, w, h, color))
+
+        def draw(self, renderer):
+            W, H = self.bbox.width, self.bbox.height
+            for x, y, w, h, color in self.cells:
+                gc = renderer.new_gc()
+                gc.set_linewidth(0)
+                renderer.draw_path(gc, square, Affine2D().scale(w * W, h * H).translate(x * W, y * H), to_rgba(color))
+                gc.restore()
+            super().draw(renderer)
+            for x, y, s, size, color, ha, weight in self.words:
+                if not s:
+                    continue
+                prop, left = font(size, weight, s.isascii() or all(ord(c) < 0x250 or c in "−·×…" for c in s)), x * W
+                if ha != "left":
+                    key = (s, size, weight)
+                    if key not in widths:
+                        widths[key] = renderer.get_text_width_height_descent(s, prop, False)[0]
+                    left -= widths[key] * (1 if ha == "right" else 0.5)
+                gc = renderer.new_gc()
+                gc.set_foreground(color)
+                renderer.draw_text(gc, left, y * H, s, prop, 0)
+                gc.restore()
+    return Page
+
+
 def _pf(v) -> str:
     return "—" if v is None or not np.isfinite(v) else f"{v:.2f}"
 
@@ -118,8 +174,7 @@ def _rule(fig, y, x0=L, x1=R, color=RULE, w=0.6):
 
 
 def _rect(fig, x, y, w, h, color):
-    from matplotlib.patches import Rectangle
-    fig.add_artist(Rectangle((x, y), w, h, transform=fig.transFigure, facecolor=color, linewidth=0))
+    fig.cell(x, y, w, h, color)
 
 
 def _tint(v: float, top: float):
@@ -226,7 +281,7 @@ def _years(fig, S):
     years = sorted({y for s in S for y in s["by_year"].index})
     top = max(abs(v) for s in S for v in s["by_year"]) or 1.0
     x0, x1 = 0.29, R
-    w = (x1 - x0) / (len(years) + 1)
+    w = (x1 - x0) / (len(years) + (1 if len(years) <= 12 else 2))
     size = 8.5 if len(years) <= 8 else 6.5 if len(years) <= 12 else 5
     y = 0.885
     for i, yr in enumerate(years):
@@ -417,7 +472,6 @@ def build_backtest_pdf(runs: list[dict], now=None) -> bytes:
     import matplotlib
     from matplotlib import font_manager
     from matplotlib.backends.backend_pdf import PdfPages
-    from matplotlib.figure import Figure
     S = sorted((numbers(r) for r in runs if r.get("equity")), key=lambda s: -s["total"])
     if not S:
         raise ValueError("Esa prueba no tiene trades.")
@@ -442,8 +496,9 @@ def build_backtest_pdf(runs: list[dict], now=None) -> bytes:
     with matplotlib.rc_context({"text.parse_math": False, "pdf.fonttype": 42,
                                 "font.family": ["Geist PDF", "DejaVu Sans"]}), \
             PdfPages(buf, metadata={"Title": "Backtest de los set ups", "Author": "GHOST"}) as pdf:
+        Page = _page_class()
         for i, (draw, what) in enumerate(pages, 1):
-            fig = Figure(figsize=(8.27, 11.69))          # A4
+            fig = Page(figsize=(8.27, 11.69))          # A4
             draw(fig, what)
             _foot(fig, i, made)
             pdf.savefig(fig)

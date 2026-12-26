@@ -54,6 +54,7 @@ class BacktestManager:
         self.queue: list[int] = []
         self.queue_total = 0
         self._lock = threading.RLock()
+        self.on_done = None                  # called when "Todos los set ups" ends
 
     # ------------------------------------------------------------------ #
     def strategies(self) -> list[str]:
@@ -168,9 +169,14 @@ class BacktestManager:
                     self._launch(strategy=labels[nxt], setup=nxt)
 
     def _watch(self, every: float = 1.0) -> None:
-        while self.queue:
+        while self.queue or self._alive():
             self._advance()
             time.sleep(every)
+        if self.on_done is not None:
+            try:
+                self.on_done()                   # e.g. the PDF of what just ended
+            except Exception:  # noqa: BLE001 - never worth a failed backtest
+                pass
 
     def running(self) -> bool:
         return bool(self._alive())

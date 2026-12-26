@@ -732,6 +732,14 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
             raise HTTPException(status_code=404, detail=str(exc))
         return ids
 
+    def _pdf_ahead() -> None:
+        """All the set ups just ended: their PDF is made without being asked."""
+        newest = next(iter(backtests.runs()), None)
+        if newest:
+            pdfs.ask(_pdf_ids(None, newest["id"]))
+
+    backtests.on_done = _pdf_ahead
+
     @app.get("/api/backtest/pdf/status")
     def backtest_pdf_status(run: str | None = None, like: str | None = None) -> dict:
         """Ready, being made (this starts it) or failed: the page asks every
