@@ -15,7 +15,7 @@ NY = "America/New_York"
 
 def test_only_fvg_15_runs_after_the_audit(tmp_path):
     on = {sp.setup for b in ("ghost", "orbit") for sp in load_specs(b) if is_on(b, sp, tmp_path)}
-    assert on == {5, 9, 10, 16, 19, 20, 21, 22, 23, 24, 25, 26, 27}  # 26-oct audit (+ 1) + 2.0 + horas, 24-dic without 1H
+    assert on == {5, 9, 10, 16, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28}  # 26-oct audit (+ 1) + 2.0 + horas, 24-dic without 1H
     assert main_retired("orbit") and not main_retired("ghost")
 
 
@@ -140,3 +140,12 @@ def test_hours_set_ups_load_with_their_windows():
                                 (26, None, 0.5, "vwap"), (27, w, 0.5, "vwap")):
         g = EngineConfig.load(strategy=specs[n].strategy, overrides=specs[n].overrides).ghost
         assert (g.entry_hours, g.be_trigger_r, g.trend_filter) == (hours, be, trend), n
+
+
+def test_set_up_28_is_set_up_10_in_two_hours():
+    specs = {s.setup: s for s in load_specs("ghost")}
+    new, old = dict(specs[28].overrides["ghost"]), specs[10].overrides["ghost"]
+    hours = new.pop("entry_hours")
+    assert new == old and specs[28].strategy == specs[10].strategy
+    assert [outside_entry_hours(h, hours) for h in ("09:45", "10:00", "10:45", "11:00", "12:45", "13:00", "13:45", "14:00")] \
+        == [True, False, False, True, True, False, False, True]

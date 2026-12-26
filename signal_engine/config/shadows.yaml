@@ -299,6 +299,24 @@ ghost:
         be_trigger_r: 0.5
         entry_hours: [["10:00", "11:00"], ["12:00", "15:00"]]
 
+  # 26-dic: the 2010-2026 backtest year by year. Of Set up 10 only the entries of
+  # 10:00 and 13:00 won in most years since 2018; 9:30, 11:00 and 15:00 lost.
+  # Picked looking back, so the paper record is the real test.
+  - id: zonas_15m_vwap_10_y_1
+    setup: 28
+    vs: 10                     # copia del Set up 10
+    name: "FVG 15 VWAP 10 Y 1"
+    about: "El Set up 10 tal cual (solo a favor del VWAP), pero solo entra de 10:00 a 11:00 y de 13:00 a 14:00 (hora de NY), las dos horas que ganaron en la mayoría de los años desde 2018."
+    strategy: zones
+    overrides:
+      ghost:
+        trend_filter: vwap
+        partial_at_tp1: 0.0
+        partial_at_progress: null
+        breakeven_after_tp1: false
+        clear_path: null
+        entry_hours: [["10:00", "11:00"], ["13:00", "14:00"]]
+
   - id: zonas_1m_noche_tendencia
     setup: 11
     retired: true              # 26-oct: perdía (auditoría)
