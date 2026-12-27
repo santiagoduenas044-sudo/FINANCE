@@ -287,12 +287,13 @@ def test_new_ideas_run_and_carry_their_codes():
     df = pd.DataFrame({"open": o, "high": np.maximum(o, c) + 1, "low": np.minimum(o, c) - 1,
                        "close": c, "volume": 100.0}, index=idx)
     mk = lab.Market(df)
-    codes = ("MURO", "APERTURA VWAP", "RELLENO", "TRAMPA", "RESORTE", "CIERRE", "IMPULSO")
+    codes = ("MURO", "APERTURA VWAP", "RELLENO", "TRAMPA", "RESORTE", "CIERRE", "IMPULSO", "TENDENCIA", "NOCHE", "FVG 15")
     rows = list(lab.variants_nuevas(mk))
     assert len(rows) > 30
     for name, sig, _be in rows:
         assert name.split(" · ")[0] in codes
-        lab.run(mk, sig, 1.0, "rth")
+        if not isinstance(sig, lab.Done):
+            lab.run(mk, sig, 1.0, "rth")
     assert any(sig for name, sig, _ in rows if name.startswith("MURO"))
 
 
@@ -309,3 +310,53 @@ def test_scale_by_candles_follows_the_15_minute_range_without_looking_ahead():
     t_wild = pd.Timestamp("2025-03-03 15:59")
     mk.scale_mode = "puntos"
     assert list(mk.scale_at([t_wild])) == [1.0]
+
+
+def _days(n=22, seed=5, start="2025-03-02 18:00"):
+    rng = np.random.default_rng(seed)
+    idx = pd.date_range(start, periods=n * 1440, freq="1min")
+    idx = idx[((idx.dayofweek < 4) | ((idx.dayofweek == 4) & (idx.hour < 17)) | ((idx.dayofweek == 6) & (idx.hour >= 18))) & (idx.hour != 17)]
+    c = 20000 + np.cumsum(rng.normal(0, 3, len(idx)))
+    o = np.r_[c[0], c[:-1]]
+    return pd.DataFrame({"open": o, "high": np.maximum(o, c) + 1, "low": np.minimum(o, c) - 1, "close": c, "volume": 100.0}, index=idx)
+
+
+def test_trend_band_follows_a_strong_day_and_never_looks_ahead():
+    df = _days(40)
+    day = df.index.normalize()[-1] - pd.Timedelta(days=2)
+    while day.dayofweek > 4:
+        day -= pd.Timedelta(days=1)
+    s = (df.index >= day + pd.Timedelta("9h30min")) & (df.index < day + pd.Timedelta("16h"))
+    lift = np.linspace(0, 900, s.sum())                          # one day that only goes up
+    df.loc[s, ["open", "high", "low", "close"]] += lift[:, None]
+    full = lab.trend_band(lab.Market(df), 1.0, 30)
+    t = [x for x in full if x[0] == str(day.date())]
+    assert len(t) == 1 and t[0][1] > 500 and t[0][3] == 10       # in at 10:00 or 10:30, out at 15:55
+    e = df.loc[day + pd.Timedelta("15h55min"), "open"]
+    assert any(abs(e - df.loc[day + pd.Timedelta(hours=10, minutes=m), "open"] - t[0][1]) < 1e-6 for m in (0, 30))
+    cut = lab.trend_band(lab.Market(df[df.index < day]), 1.0, 30)
+    assert cut == full[:len(cut)] and len(full) > len(cut) > 5
+
+
+def test_overnight_buys_the_reopen_and_sells_before_new_york():
+    df = _days(20)
+    got = {d: p for d, p, *_ in lab.overnight(lab.Market(df))}
+    for d in ("2025-03-05", "2025-03-10"):                       # a Wednesday, and a Monday (bought on Sunday)
+        t = pd.Timestamp(d)
+        assert got[d] == pytest.approx(df.loc[t + pd.Timedelta("9h25min"), "open"] - df.loc[t - pd.Timedelta("5h55min"), "open"])
+    assert not any(pd.Timestamp(d).dayofweek > 4 for d in got)
+    up, dn = (len(lab.overnight(lab.Market(df), a)) for a in ("sube", "baja"))
+    assert up + dn == len(got)
+
+
+def test_an_idea_is_judged_by_its_middle_variant():
+    def row(name, *nets, conf=2.5):
+        ys = {str(2018 + i): {"n": 50, "net": v} for i, v in enumerate(nets)}
+        return {"name": name, "all": {"n": 50 * len(nets), "dd": 1.0, "wr": .5, "conf": conf}, "years": ys, "steady": lab.steady(ys)}
+    fam = {f["name"]: f for f in lab.families([
+        row("A · 1", 5, 5, 5, 5, -1), row("A · 2", 6, 4, 5, 5, 5), row("A · 3", 1, 2, 3, 2, 1),
+        row("B · 1", -1, 90, -2, 80, -3), row("B · 2", -1, 95, -2, 80, -3),
+        row("C · 1", -5, -5, 1, 1, 1), row("C · 2", 90, 90, 90, 90, 90), row("C · 3", -9, 1, 1, 1, 1),
+        row("D · 1", 5, 5, 5, 5, -1, conf=1.2)])}
+    assert {k: v["verdict"] for k, v in fam.items()} == {"A": "seguir", "B": "dudosa", "C": "no", "D": "dudosa"}
+    assert fam["C"]["mid"]["net"] < 0 and fam["B"]["mid"]["rest"] == -6

@@ -769,6 +769,10 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
     def lab_status() -> dict:
         return lab.status()
 
+    @app.get("/api/lab/ideas")
+    def lab_ideas() -> dict:
+        return {"result": lab.ideas()}
+
     @app.post("/api/lab/run")
     def lab_run(position: str = "5mnq", sessions: str = "rth", estudio: str = "todo",
                 escala: str = "puntos") -> dict:

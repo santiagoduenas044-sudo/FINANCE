@@ -1087,7 +1087,7 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
 
     <!-- ═════════ 3 · BACKTEST ═════════ -->
     <section class="view" id="v-backtest">
-      <div class="subt" data-g="bt"><button type="button" data-p="res">Resultados</button><button type="button" data-p="new">Nueva prueba<span class="run" id="bt-run" hidden></span></button><button type="button" data-p="hr">Cuándo ganan</button><button type="button" data-p="ac">Acciones</button><button type="button" data-p="fo">Fondeo</button><button type="button" data-p="lab">Laboratorio</button></div>
+      <div class="subt" data-g="bt"><button type="button" data-p="res">Resultados</button><button type="button" data-p="new">Nueva prueba<span class="run" id="bt-run" hidden></span></button><button type="button" data-p="hr">Cuándo ganan</button><button type="button" data-p="id">Otras estrategias</button><button type="button" data-p="ac">Acciones</button><button type="button" data-p="fo">Fondeo</button><button type="button" data-p="lab">Laboratorio</button></div>
       <div data-pane="bt:new" class="panel mb">
         <div class="ph"><h2>Nueva prueba</h2><div class="gap"></div>
           <span class="pill"><span class="k">estado</span><span class="v" id="bt-state">—</span></span></div>
@@ -1126,6 +1126,12 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
           <p class="foot" id="hr-note" style="padding:0 18px;margin:12px 0"></p>
           <div class="pb tight scroll" id="hr-all" style="max-height:none"></div></div>
         <div class="panel mb" id="hr-one" hidden></div>
+      </div>
+      <div data-pane="bt:id">
+        <div class="panel mb"><div class="ph"><h2>Otras estrategias</h2><div class="gap"></div><span class="foot" style="margin:0" id="id-state">—</span></div>
+          <p class="foot" style="padding:0 18px;margin:14px 0">Ideas distintas al FVG 15, con las mismas reglas para todas: 5 MNQ, comisiones y deslizamiento, desde 2018. Cada idea se prueba con varias configuraciones y aquí se juzga <b>la del medio, no la mejor</b>, para no premiar la suerte.</p>
+          <div style="padding:0 18px 16px" class="owner-only"><button type="button" class="pbtn on" id="id-go">Probar todas</button></div></div>
+        <div id="id-body"></div>
       </div>
       <div data-pane="bt:ac">
         <div class="panel mb"><div class="ph"><h2>FVG 15 en acciones</h2><div class="gap"></div><span class="foot" style="margin:0" id="ac-state">—</span></div>
@@ -2750,6 +2756,37 @@ const swSeen = () => S.view === "bots" && !document.querySelector('[data-pane="b
 document.querySelector('.subt[data-g="bots"]').addEventListener("click", e => { if (e.target.closest('[data-p="swing"]')) swLoad(); });
 setInterval(() => { if (!document.hidden && swSeen()) swLoad(); }, 15000);
 setTimeout(() => { if (swSeen()) swLoad(); }, 600);
+
+// Otras estrategias: the lab's ideas, one card each
+const ID = { timer: 0, was: null };
+const ID_TXT = { "MURO": "Rompe un rango de 2 o 4 horas.", "APERTURA VWAP": "Rompe la caja de los primeros 15 o 30 minutos, a favor del VWAP.", "RELLENO": "Abre lejos del cierre de ayer y apuesta a que vuelve.",
+  "TRAMPA": "Pasa el máximo o mínimo de ayer y se devuelve.", "RESORTE": "Tras un día muy quieto, sigue la ruptura.", "CIERRE": "Sigue la dirección del día en la última hora.", "IMPULSO": "Sigue el primer empujón fuerte de la mañana.",
+  "TENDENCIA": "Entra cuando el día se mueve más de lo normal y se queda mientras siga.", "NOCHE": "Compra a las 18:05 y vende a las 9:25.", "FVG 15": "La idea de GHOST, para comparar." };
+async function idLoad() {
+  try { idPaint((await api("/api/lab/ideas")).result); } catch (e) { $("id-body").innerHTML = `<div class="panel mb"><div class="empty">No pude leerlo: ${esc(e.message)}</div></div>`; }
+}
+function idPaint(r) {
+  if (!r) { $("id-body").innerHTML = `<div class="panel mb"><div class="empty">Todavía no las has probado. Toca "Probar todas".</div></div>`; return; }
+  const V = { seguir: ["good", "Vale la pena seguir"], dudosa: ["warn", "Dudosa"], no: ["bad", "No gana"] };
+  $("id-body").innerHTML = r.families.map(f => { const m = f.mid, [c, t] = V[f.verdict], ys = Object.keys(m.by_year).sort();
+    return `<div class="panel mb"><div class="ph"><h2>${esc(f.name)}</h2><div class="gap"></div><span class="badge ${c}">${t}</span></div>
+      <p class="foot" style="padding:0 18px;margin:12px 0">${esc(ID_TXT[f.name] || "")} Ganan <b>${f.earn} de ${f.variants}</b> configuraciones; sin sus dos mejores años, <b>${f.firm}</b>.</p>
+      <div class="pb tight scroll" style="max-height:none">${hrTable([{ name: "Resultado", v: m.by_year && Object.fromEntries(ys.map(y => [y, [m.by_year[y], null]])) }], ys, "Año")}</div>
+      <p class="foot" style="padding:0 18px 16px">La del medio: <b class="${cls(m.net)}">${usd0(m.net)}</b> en total, ganó ${m.won} de ${m.years} años. Sin los dos mejores: <b class="${cls(m.rest)}">${usd0(m.rest)}</b>. Peor caída ${usd0(-m.dd)}. ${m.conf >= 2 ? "Difícil que sea suerte" : m.net > 0 ? "Podría ser suerte" : "Sin ventaja"}. ${m.n.toLocaleString("en-US")} trades.</p></div>`; }).join("");
+}
+async function idPoll() {
+  clearTimeout(ID.timer);
+  try {
+    const st = await api("/api/lab/status"), run = st.state === "running";
+    $("id-state").textContent = run ? `probando… ${Math.floor((st.elapsed || 0) / 60)} min` : st.state === "failed" ? "falló: mira el Laboratorio" : "";
+    $("id-go").disabled = run;
+    if (ID.was === "running" && !run) idLoad();
+    ID.was = st.state; if (run) ID.timer = setTimeout(idPoll, 5000);
+  } catch (e) { $("id-state").textContent = "⚠ " + e.message; if (ID.was === "running") ID.timer = setTimeout(idPoll, 8000); }
+}
+$("id-go").onclick = async () => { try { await api("/api/lab/run?estudio=nuevas&escala=velas", { method: "POST" }); ID.was = "running"; idPoll(); } catch (e) { $("id-state").textContent = "⚠ " + e.message; } };
+document.querySelector('.subt[data-g="bt"]').addEventListener("click", e => { if (e.target.closest('[data-p="id"]')) { idLoad(); idPoll(); } });
+if (!document.querySelector('[data-pane="bt:id"]').classList.contains("sub-off")) { idLoad(); idPoll(); }
 
 // Acciones: FVG 15 on stocks
 const AC = { timer: 0, state: null };

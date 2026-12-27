@@ -761,6 +761,88 @@ def wall(mk: Market, brk: list[dict], stop_at: str, k: float | None,
     return out
 
 
+class Done(list):
+    """Trades already simulated by an idea with exits of its own: tuples like
+    run()'s, but before costs."""
+
+
+def trend_band(mk: Market, mult: float = 1.0, every: int = 30, days_back: int = 14) -> Done:
+    """TENDENCIA: every day has a normal reach at each minute (how far from the
+    open the price was at that minute, average of the last 14 days). At 10:00
+    and every `every` minutes: above the band = buy, below = sell, and hold
+    while the price stays outside the band and on the right side of the VWAP;
+    flat at 15:55. Decisions on the closed minute, filled at the next open."""
+    m1 = mk.m1
+    mins = m1.index.hour * 60 + m1.index.minute
+    rth = np.asarray((mins >= 570) & (mins < 960))
+    pos, m, day = np.flatnonzero(rth), np.asarray(mins)[rth] - 570, m1.index[rth].normalize()
+    days, d = np.unique(day.values, return_inverse=True)
+    C = np.full((len(days), 390), np.nan)
+    C[d, m] = mk.c[pos]
+    C = pd.DataFrame(C).ffill(axis=1).to_numpy()
+    O = np.full(len(days), np.nan)
+    first = np.r_[True, d[1:] != d[:-1]]
+    ok_open = first & (m <= 5)                       # a day that starts late has no real open
+    O[d[ok_open]] = mk.o[pos[ok_open]]
+    reach = pd.DataFrame(np.abs(C / O[:, None] - 1)).rolling(days_back, min_periods=days_back).mean().shift(1).to_numpy()
+    tp = (mk.h[pos] + mk.l[pos] + mk.c[pos]) / 3
+    vol = np.maximum(m1["volume"].to_numpy(float)[pos], 1.0)
+    g = pd.DataFrame({"d": d, "pv": tp * vol, "v": vol}).groupby("d").cumsum()
+    V = np.full((len(days), 390), np.nan)
+    V[d, m] = (g["pv"] / g["v"]).to_numpy()
+    V = pd.DataFrame(V).ffill(axis=1).to_numpy()
+    at = np.full((len(days), 390), -1, dtype=int)
+    at[d, m] = pos
+    last = np.r_[np.flatnonzero(first)[1:] - 1, len(pos) - 1]      # each day's last minute
+    out = Done()
+    for i in range(days_back + 1, len(days)):
+        pc = C[i - 1, 389]
+        if not (np.isfinite(O[i]) and np.isfinite(pc)):
+            continue
+        name, side, entry, risk, when = str(pd.Timestamp(days[i]).date()), 0, 0.0, 0.0, 0
+        end_pos = min(pos[last[i]], int(np.searchsorted(mk.t, days[i] + np.timedelta64(955, "m"))))
+        for q in range(30, 385, every):              # q minutes after 9:30: the last closed one is q - 1
+            j, c, r, vw = at[i, q], C[i, q - 1], reach[i, q - 1], V[i, q - 1]
+            if j < 0 or j >= end_pos or not np.isfinite(r):
+                continue
+            up, dn = max(O[i], pc) * (1 + mult * r), min(O[i], pc) * (1 - mult * r)
+            if side and ((c < max(up, vw)) if side > 0 else (c > min(dn, vw))):
+                out.append((name, side * (mk.o[j] - entry), risk, when))
+                side = 0
+            want = 1 if c > up and c > vw else -1 if c < dn and c < vw else 0
+            if not side and want and q <= 360:
+                side, entry, when = want, mk.o[j], 9 + (30 + q) // 60
+                risk = max(TICK, abs(entry - (max(up, vw) if side > 0 else min(dn, vw))))
+        if side:
+            out.append((name, side * (mk.o[end_pos] - entry), risk, when))
+    return out
+
+
+def overnight(mk: Market, after: str = "todas", stop_pct: float | None = None) -> Done:
+    """NOCHE: buy at 18:05 (the futures' reopen) and sell at 9:25, before New
+    York opens. `after`: every night, or only after a day that fell / rose.
+    `stop_pct`: out if it falls that % from the entry."""
+    out, days = Done(), rth_days(mk)
+    for i in range(1, len(days)):
+        prev, row, day = days.index[i - 1], days.iloc[i - 1], days.index[i]
+        if after != "todas" and (row["close"] < row["open"]) != (after == "baja"):
+            continue
+        a = int(np.searchsorted(mk.t, (prev + pd.Timedelta(hours=18, minutes=5)).to_datetime64()))
+        z = int(np.searchsorted(mk.t, (day + pd.Timedelta(hours=9, minutes=25)).to_datetime64()))
+        # a weekend counts from Sunday 18:05: the reopen before `day`
+        a = max(a, int(np.searchsorted(mk.t, (day - pd.Timedelta(hours=5, minutes=55)).to_datetime64())))
+        if z >= len(mk.t) or z - a < 120 or pd.Timestamp(mk.t[z]).normalize() != day:
+            continue
+        entry, px = mk.o[a], mk.o[z]
+        risk = entry * (stop_pct or 1.0) / 100
+        if stop_pct:
+            hit = _first(mk.l[a:z] <= entry - risk)
+            if hit >= 0:
+                px = min(mk.o[a + hit], entry - risk)
+        out.append((str(day.date()), px - entry, float(risk), 18))
+    return out
+
+
 def variants_nuevas(mk: Market):
     """New ideas, each a small grid so a ✔ is not one lucky setting."""
     for n, lab in ((24, "2 h"), (48, "4 h")):
@@ -794,6 +876,14 @@ def variants_nuevas(mk: Market):
     for move in (40.0, 70.0):
         for k in (2.0, 3.0):
             yield f"IMPULSO · primeros 30 min ≥ {move:g} pts · TP {k:g}×", impulse(mk, move, k), None
+    for mult in (1.0, 1.25, 1.5):
+        for every in (15, 30):
+            yield f"TENDENCIA · banda ×{mult:g} · mira cada {every} min", trend_band(mk, mult, every), None
+    for after, lab in (("todas", "todas las noches"), ("baja", "tras un día que baja"), ("sube", "tras un día que sube")):
+        yield f"NOCHE · {lab}", overnight(mk, after), None
+        yield f"NOCHE · {lab} · stop 1 %", overnight(mk, after, 1.0), None
+    for k in (2.0, 3.0, 4.0):                         # the bot's own idea, to compare
+        yield f"FVG 15 · como GHOST · TP {k:g}×", zones(mk, "15min", k, stop="ghost"), None
 
 
 # --------------------------------------------------------------------------- #
@@ -1090,6 +1180,37 @@ def sized_usd(trades, position: str, pv: float, risk_usd: float) -> list[tuple]:
     return out
 
 
+def steady(years: dict[str, dict]) -> dict:
+    """How much a result leans on a couple of good years: years won, and what
+    is left without the best two."""
+    nets = sorted((s["net"] for s in years.values() if s.get("n")), reverse=True)
+    return {"years": len(nets), "won": sum(v > 0 for v in nets), "net": sum(nets), "rest": sum(nets[2:])}
+
+
+def families(rows: list[dict]) -> list[dict]:
+    """One line per idea. An idea is judged by ALL its variants, not by the
+    luckiest: how many earn, how many still earn without their best two years,
+    and its middle variant (by result) year by year."""
+    groups: dict[str, list[dict]] = {}
+    for r in rows:
+        if r["all"]["n"]:
+            groups.setdefault(r["name"].split(" · ")[0], []).append(r)
+    out = []
+    for name, rs in groups.items():
+        rs = sorted(rs, key=lambda r: r["steady"]["net"])
+        mid = rs[(len(rs) - 1) // 2]
+        earn, firm = (sum(r["steady"][k] > 0 for r in rs) for k in ("net", "rest"))
+        s = mid["steady"]
+        good = s["years"] >= 4 and firm >= len(rs) / 2 and s["rest"] > 0 and s["won"] / s["years"] >= 2 / 3 \
+            and mid["all"]["conf"] >= 2          # far enough from luck: random prices passed without this
+        out.append({"name": name, "variants": len(rs), "earn": earn, "firm": firm,
+                    "verdict": "seguir" if good else "dudosa" if s["net"] > 0 and earn >= len(rs) / 2 else "no",
+                    "mid": {"name": mid["name"], **s, "n": mid["all"]["n"], "dd": mid["all"]["dd"], "wr": mid["all"]["wr"], "conf": mid["all"]["conf"],
+                            "by_year": {y: v["net"] for y, v in mid["years"].items()}}})
+    rank = {"seguir": 0, "dudosa": 1, "no": 2}
+    return sorted(out, key=lambda f: (rank[f["verdict"]], -f["mid"]["rest"]))
+
+
 def by_hour(trades) -> dict[int, dict]:
     """Per entry hour: trades, win rate, net $, average stop (pts). `trades`
     are run()'s tuples already sized: (date, $, stop pts, hour)."""
@@ -1118,7 +1239,8 @@ def main() -> int:
                     help="apertura: la ruptura de apertura a fondo · zonas: la estrategia de "
                          "GHOST en velas de 1, 5 y 15 min · proteccion: GHOST (zonas 15 min) "
                          "con cada forma de asegurar ganancia, de día y de noche · nuevas: "
-                         "MURO, RELLENO, TRAMPA, RESORTE, CIERRE, IMPULSO, APERTURA VWAP")
+                         "MURO, RELLENO, TRAMPA, RESORTE, CIERRE, IMPULSO, APERTURA VWAP, "
+                         "TENDENCIA, NOCHE")
     ap.add_argument("--escala", choices=("puntos", "precio", "velas"), default="puntos",
                     help="precio: los límites en puntos crecen con el precio del NQ "
                          f"(escritos para {REF_PRICE:,.0f}; a 30,000 valen el doble) · velas: "
@@ -1167,8 +1289,8 @@ def main() -> int:
     for name, sig, be in grid:
         kw = dict(be) if isinstance(be, dict) else {"be_at": be}
         sessions = kw.pop("sessions", a.sessions)
-        raw = run(mk, sig, cost, sessions, **kw,
-                  max_risk=a.risk_usd / pv if riesgo else None)
+        raw = [(d, p - cost, *rest) for d, p, *rest in sig] if isinstance(sig, Done) else \
+            run(mk, sig, cost, sessions, **kw, max_risk=a.risk_usd / pv if riesgo else None)
         raws[name] = raw
         trades = sized_usd(raw, a.position, pv, a.risk_usd)
         tr = stats([t[1] for t in trades if t[0] < a.split])
@@ -1183,11 +1305,17 @@ def main() -> int:
         rows.append({"name": name, "ok": ok, "train": tr, "test": te,
                      "all": stats([t[1] for t in trades]),
                      "alt": stats([t[1] for t in sized_usd(raw, alt, alt_pv, a.risk_usd)]),
-                     "years": {y: stats(v) for y, v in sorted(years.items())},
+                     "years": (ys := {y: stats(v) for y, v in sorted(years.items())}), "steady": steady(ys),
                      "hours": hours})
         f = lambda s: (f"{s['n']:>5} gana {s['wr']:>4.0%} prom {usd(s['avg'], 1):>6}"   # noqa: E731
                        f" neto {usd(s['net'], 1):>9} conf {s['conf']:+.1f}") if s["n"] else "    0"
         print(f"{'✔' if ok else '✘'} {name:<62} TRAIN {f(tr)}   TEST {f(te)}", flush=True)
+    print("\n== Cada idea, por TODAS sus variantes (la del medio, no la mejor) ==")
+    for f in families(rows):
+        m = f["mid"]
+        print(f"  {f['verdict']:<7} {f['name']:<14} ganan {f['earn']} de {f['variants']} · sin sus 2 mejores años "
+              f"{f['firm']} · la del medio {usd(m['net'], 1)} ({m['won']} de {m['years']} años, sin los 2 mejores "
+              f"{usd(m['rest'], 1)}, peor caída {usd(-m['dd'], 1)})")
     good = [r for r in rows if r["ok"]]
     print(f"\n→ Ganan en TRAIN y en TEST (conf ≥ 1 en ambos): {len(good)} de {len(rows)}. "
           f"Por pura suerte pasarían ~{len(rows) * 0.025:.0f}: mira 'conf' y que gane casi todos "
@@ -1236,7 +1364,8 @@ def main() -> int:
     print(f"\n({time.time() - t0:.0f} s)")
     if a.json_out:
         Path(a.json_out).write_text(json.dumps({"meta": {**vars(a), "cost_pts": cost, "pv": pv,
-                                                          "label": label}, "rows": rows}, indent=1))
+                                                          "label": label}, "rows": rows,
+                                               "families": families(rows)}))
     return 0
 
 
