@@ -337,7 +337,20 @@ NOTES = {
     "dia": ("Día de la semana", ""), "lado": ("Compras y ventas", ""),
     "movimiento": ("Cuánto se movía el mercado", "Tamaño de las velas al entrar, en tres grupos iguales"),
     "objetivo": ("Con otros objetivos", "Las mismas entradas con el objetivo a 1, 1.5, 2… veces el stop · Plan = como opera hoy"),
+    "salida": ("Cómo salen", "Asegurado = el stop ya estaba en la entrada o mejor · Cierre = fin del día o tiempo · Stop = pérdida completa"),
+    "stop": ("Con otro tamaño de stop", "Las mismas entradas y el mismo objetivo, con el stop a 0.5, 0.75, 1.25… veces su distancia"),
+    "manejo": ("Moviendo el stop", "Fijo = nunca · Entr. ½ / 1 = a la entrada tras ganar ½ o 1 stop · Mitad = a la entrada +2 a medio camino "
+               "· Sigue = va detrás del precio"),
 }
+
+
+def _inside(n: dict) -> list[str]:
+    """What happened inside the trades, in words."""
+    out = [f"De {n['stops']:,} stops completos, {n['medio']:.0%} había ido antes al menos medio stop a favor y {n['uno']:.0%} uno entero.",
+           f"En {n['luego']:.0%} de esos stops, el precio llegó al objetivo más tarde ese mismo día."]
+    if n.get("mejor") is not None:
+        out.append(f"Los {n['cierres']:,} que salieron por cierre llegaron a ir {_usd(n['mejor'])} en promedio y terminaron en {_usd(n['quedo'])}.")
+    return out
 
 
 def _money(table):
@@ -369,12 +382,21 @@ def _cut(fig, what):
 
 
 def _cut_years(fig, what):
-    group, cut = what
-    _head(fig, f"{NOTES[cut][0]}, año por año", "Es de fiar lo que gana en la mayoría de los años, no solo en el total")
+    """[(set up, cut)]: several set ups with one cut, or several cuts of one."""
+    same = len({c for _, c in what}) == 1 and len({id(s) for s, _ in what}) > 1
+    _head(fig, f"{NOTES[what[0][1]][0]}, año por año" if same else f"{what[0][0]['name']}, año por año",
+          "Es de fiar lo que gana en la mayoría de los años, no solo en el total")
     y = 0.885
-    for s in group:
-        _section(fig, y, f"{s['name']} · {s['label']}" if s["label"] else s["name"])
+    for s, cut in what:
         t = s["cuts"][cut]
+        if same:
+            _section(fig, y, f"{s['name']} · {s['label']}" if s["label"] else s["name"])
+        else:
+            _section(fig, y, NOTES[cut][0], NOTES[cut][1])
+            y -= 0.012
+            for line in _inside(t["nota"]) if t.get("nota") else []:
+                fig.text(L, y - 0.018, line, fontsize=8, color=INK2)
+                y -= 0.015
         y = _grid(fig, y - 0.022, [(k, "", _money(t["years"][k])) for k in sorted(t["years"])], t["cols"],
                   x0=0.13, step=min(0.021, 0.2 / len(t["years"])), size=7.5) - 0.04
 
@@ -486,11 +508,21 @@ def build_backtest_pdf(runs: list[dict], now=None) -> bytes:
             pages.append((_cut, (S, ("movimiento", "dia", "lado"), "Cuándo ganan", "Ganancia de cada set up, en dólares")))
         if any("objetivo" in s["cuts"] for s in S):
             pages.append((_cut, (S, ("objetivo",), *NOTES["objetivo"])))
-    for cut in ("hora", "movimiento", "objetivo"):
-        dated = [s for s in S if (s["cuts"].get(cut) or {}).get("years")]
-        each = 3 if max([len(s["cuts"][cut]["years"]) for s in dated] or [0]) <= 9 else 2
-        pages += [(_cut_years, (dated[i:i + each], cut)) for i in range(0, len(dated), each)]
+        for cut in ("salida", "stop", "manejo"):
+            if any(cut in s["cuts"] for s in S):
+                pages.append((_cut, (S, (cut,), *NOTES[cut])))
+    dated = lambda cut: [(s, cut) for s in S if (s["cuts"].get(cut) or {}).get("years")]      # noqa: E731
+    groups = [dated(c) for c in ("hora", "movimiento", "objetivo")] if many else \
+        [[x for c in ("salida", "stop", "manejo", "objetivo", "hora", "movimiento", "dia", "lado") for x in dated(c)]]
+    later = []
+    for g in groups:
+        each = 3 if max([len(s["cuts"][c]["years"]) for s, c in g] or [0]) <= 9 else 2
+        later += [(_cut_years, g[i:i + each]) for i in range(0, len(g), each)]
+    if many:
+        pages += later
     pages += [(_one, s) for s in S]
+    if not many:
+        pages += later                               # one alone: its summary first
     buf = io.BytesIO()
     # "$" is money, not math; 42 embeds the letters so any phone shows them
     with matplotlib.rc_context({"text.parse_math": False, "pdf.fonttype": 42,

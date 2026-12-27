@@ -76,7 +76,7 @@ def test_pdf_endpoint(tmp_path):
     _csv(mgr.dir / "x1.shadow.csv")
     d = c.get("/api/backtest/cuando?like=x2").json()
     by = {x["label"]: x["cuts"] for x in d["rows"]}
-    assert set(by["Set up 1"]) == set(d["cuts"]) and by["Set up 5"]["hora"]["years"] is None
+    assert set(by["Set up 1"]) == set(d["cuts"]) - {"salida", "stop", "manejo"} and by["Set up 5"]["hora"]["years"] is None
     assert get("?like=x1").status_code == 200 and len(list((mgr.dir / "pdf").glob("*.pdf"))) == old + 1   # new data, new file
     n = len(list((mgr.dir / "pdf").glob("*.log")))
     _csv(mgr.dir / "x2.shadow.csv")
@@ -141,3 +141,24 @@ def test_a_missing_or_flat_column_only_loses_its_view(tmp_path):
     df.drop(columns="hour").to_csv(tmp_path / "old.csv")
     c = cuts(r, tmp_path / "old.csv")
     assert c["hora"]["years"] is None and {"dia", "lado", "objetivo"} <= set(c)
+
+
+def test_how_they_end_and_other_stops(tmp_path):
+    from signal_engine.output.cuando import cuts
+    r, n = _run([10, -5]), 40
+    d = pd.date_range("2024-01-02", periods=n, freq="7D")
+    pol = "{'config actual': 1.0, 'sin BE ni trailing': np.float64(-3.5), 'BE al ir ½ stop a favor': 6.0, 'BE al ir 1 stop a favor': 1.2e-05}"
+    pd.DataFrame({"approved": True, "date": d.strftime("%Y-%m-%d"), "year": d.year, "hour": 10, "weekday": 1, "direction": "LONG",
+                  "risk_pts": 20.0, "precio": 20000.0, "cost_pts": 1.0, "exit": ["TP2", "STOP", "STOP", "EOD"] * (n // 4),
+                  "pnl_pts": [60.0, -20.0, 2.0, 11.0] * (n // 4), "policy_pnl": pol, "sl:0.5": 4.0, "sl:2": -1.0,
+                  "mfe_r": [3.0, 0.6, 1.5, 1.0] * (n // 4), "luego_tp": [None, True, False, None] * (n // 4)}).to_csv(tmp_path / "x.csv")
+    c = cuts(r, tmp_path / "x.csv")
+    assert {k: v[1] for k, v in c["salida"]["all"].items()} == {"Objetivo": 10, "Stop": 10, "Asegurado": 10, "Cierre": 10}
+    assert c["salida"]["all"]["Stop"][0] == -2100
+    nota = c["salida"]["nota"]
+    assert (nota["stops"], nota["medio"], nota["uno"], nota["luego"], nota["mejor"], nota["quedo"]) == (10, 1.0, 0.0, 1.0, 200.0, 100.0)
+    assert c["stop"]["cols"] == ["Plan", "0.5×", "2×"] and c["stop"]["all"]["0.5×"] == [1200.0, 40]
+    assert c["manejo"]["cols"] == ["Plan", "Fijo", "Entr. ½", "Entr. 1"]
+    assert [round(c["manejo"]["all"][k][0]) for k in ("Fijo", "Entr. ½", "Entr. 1")] == [-1800, 2000, -400]
+    run = {**r, "cuts": c}
+    assert build_backtest_pdf([run]).startswith(b"%PDF") and build_backtest_pdf([run, {**_run([1, 2], "B"), "cuts": c}]).startswith(b"%PDF")

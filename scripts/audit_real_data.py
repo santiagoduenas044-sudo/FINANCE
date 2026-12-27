@@ -315,6 +315,7 @@ TARGET_VARIANTS = {
 }
 
 
+STOP_SIZES = (0.5, 0.75, 1.25, 1.5, 2.0)      # the stop at k times its distance, same target
 ENTRY_TARGETS = (1.0, 1.5, 2.0, 2.5, 3.0, 4.0)
 
 # The position split in three (the operator's idea for 5 MNQ): 3 bank TP1,
@@ -513,6 +514,21 @@ def _events(tr, t, g, arr: _Arrays, i0: int):
         i += 1
 
 
+def _anatomy(s, t, arr: _Arrays) -> dict:
+    """What happened inside a trade: how far it went for and against before it
+    closed (in stops) and, if a stop took it out, whether the price reached
+    the target later that same day."""
+    out = {"mfe_r": round(t.mfe_r, 4), "mae_r": round(t.mae_r, 4), "luego_tp": None}
+    if t.exit_reason is not None and t.exit_reason.value == "STOP" and s.take_profits:
+        j = int(arr.index.searchsorted(t.closed_at, side="right"))
+        end = int(np.searchsorted(arr.day, arr.day[max(j - 1, 0)], side="right"))
+        ok = arr.minute[j:end] <= 16 * 60 + 55
+        far = s.take_profits[-1]
+        hit = (arr.h[j:end] >= far) if t.is_long else (arr.l[j:end] <= far)
+        out["luego_tp"] = bool((hit & ok).any())
+    return out
+
+
 def _simulate(s, cfg, arr: _Arrays, policy: dict, every_minute: bool = False):
     """One signal on its own, from the bar after the signal to its close
     (same end-of-day rule as the bot). None if the data ends first."""
@@ -581,6 +597,12 @@ def shadow(cfg, de, exec_bars, decisions):
                 far = k * abs(s.entry - s.stop) * (1 if s.direction.value == "LONG" else -1)
                 v = _simulate(replace(s, take_profits=[s.entry + far]), cfg, arr, {})
                 row[f"tp:{k:g}"] = v.pnl_points if v is not None else None
+            row.update(_anatomy(s, t, arr))
+            for k in STOP_SIZES:
+                near = s.entry + k * (s.stop - s.entry)
+                v = _simulate(replace(s, stop=near, invalidation_price=near if s.invalidation_price else 0.0),
+                              cfg, arr, {})
+                row[f"sl:{k:g}"] = v.pnl_points if v is not None else None
             v = _runner(s, cfg, arr)
             if v is not None:
                 row["target_pnl"][RUNNER] = v

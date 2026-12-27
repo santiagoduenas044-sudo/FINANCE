@@ -300,6 +300,7 @@ svg.chart .grid { stroke: var(--line); stroke-width: 1; }
 select, input { accent-color: var(--amber); }
 .btform { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
 .btform label { display: flex; flex-direction: column; gap: 6px; color: var(--ink-3); font-size: 12px; font-weight: 500; }
+#hr-cut { display: inline-flex; } #hr-cut button { white-space: nowrap; flex: none; }
 .hrt { width: 100%; border-collapse: separate; border-spacing: 2px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .hrt th { font-weight: 500; color: var(--ink-3); font-size: 12px; text-align: center; padding: 4px; }
 .hrt th:first-child, .hrt td.nm { text-align: left; padding-left: 10px; }
@@ -2664,7 +2665,10 @@ document.querySelector('.subt[data-g="bt"]').addEventListener("click", e => { if
 const HR = { d: null, sel: null, cut: "hora" };
 const HR_NOTE = { hora: "Según la hora de entrada (Nueva York). 10h es de 10:00 a 10:59.", dia: "Según el día de la semana.", lado: "Compras contra ventas.",
   movimiento: "Según cuánto se movía el mercado al entrar: tres grupos con la misma cantidad de trades.",
-  objetivo: "Las mismas entradas con el objetivo a 1, 1.5, 2… veces el stop. Plan es como opera hoy. No cuenta que, al salir antes, el bot quedaría libre para otro trade." };
+  objetivo: "Las mismas entradas con el objetivo a 1, 1.5, 2… veces el stop. Plan es como opera hoy. No cuenta que, al salir antes, el bot quedaría libre para otro trade.",
+  salida: "Dólares según cómo terminó. Asegurado: el stop ya estaba en la entrada o mejor. Cierre: fin del día o tiempo. Stop: la pérdida completa.",
+  stop: "Las mismas entradas y el mismo objetivo, con el stop a 0.5, 0.75, 1.25… veces su distancia de hoy.",
+  manejo: "Las mismas entradas moviendo el stop. Fijo: nunca. Entr. ½ o 1: a la entrada tras ganar medio stop o uno. Mitad: a la entrada +2 a medio camino. Sigue: va detrás del precio." };
 async function hrLoad() {
   if (!HR.d) $("hr-all").innerHTML = `<div class="empty">Cargando…</div>`;
   try { HR.d = await api("/api/backtest/cuando" + (BT.sel ? "?like=" + encodeURIComponent(BT.sel) : "")); hrPaint(); }
@@ -2690,9 +2694,11 @@ function hrPaint() {
   box.hidden = !s; if (!s) return;
   const t = s.cuts[c], Y = t.years && Object.keys(t.years).sort();
   box.innerHTML = `<div class="ph"><h2>${esc(s.name)}, año por año</h2></div>` + (Y ? (() => {
-      const say = c === "objetivo"
+      const N = t.nota, inside = N ? `De ${N.stops.toLocaleString("en-US")} stops completos, <b>${pct(N.medio, 0)}</b> había ido antes al menos medio stop a favor y <b>${pct(N.uno, 0)}</b> uno entero. En <b>${pct(N.luego, 0)}</b> de ellos el precio llegó al objetivo más tarde ese día.`
+        + (N.mejor != null ? ` Los ${N.cierres.toLocaleString("en-US")} que salieron por cierre llegaron a ir <b>${usd0(N.mejor)}</b> en promedio y terminaron en <b>${usd0(N.quedo)}</b>.` : "") : "";
+      const say = c === "salida" ? (inside || "Para ver qué pasó dentro de cada trade, repite la prueba con esta versión.") : ["objetivo", "stop", "manejo"].includes(c)
         ? (() => { const best = t.cols.slice(1).map(k => [k, Y.filter(y => (t.years[y][k]?.[0] ?? -1e9) > (t.years[y][t.cols[0]]?.[0] ?? 0)).length, t.all[k][0] - t.all[t.cols[0]][0]]).sort((a, b) => b[2] - a[2])[0];
-            return best && best[2] > 0 ? `El mejor fue <b>${best[0]}</b>: ${usd0(best[2])} contra el plan de hoy, y le ganó en <b>${best[1]} de ${Y.length} años</b>.` : "Ningún otro objetivo ganó más que el plan de hoy."; })()
+            return best && best[2] > 0 ? `El mejor fue <b>${best[0]}</b>: ${usd0(best[2])} contra el plan de hoy, y le ganó en <b>${best[1]} de ${Y.length} años</b>.` : "Ninguna otra opción ganó más que el plan de hoy."; })()
         : (() => { const w = t.cols.map(k => [k, Y.filter(y => t.years[y][k]?.[0] > 0).length, Y.filter(y => t.years[y][k]).length]).filter(x => x[2] > 1), f = x => `${x[0]} (${x[1]} de ${x[2]} años)`;
             const good = w.filter(x => x[1] / x[2] >= .8).map(f), bad = w.filter(x => x[1] / x[2] <= .2).map(f);
             return (good.length ? `<b>Gana casi todos los años:</b> ${good.join(", ")}. ` : "Nada gana en casi todos los años. ") + (bad.length ? `<b>Pierde casi siempre:</b> ${bad.join(", ")}. ` : "") + "Lo demás cambia de un año a otro."; })();

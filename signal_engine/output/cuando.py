@@ -19,7 +19,13 @@ log = logging.getLogger(__name__)
 DAYS = ("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom")
 MOVES = ("Poco", "Medio", "Mucho")
 PLAN = "Plan"
-CUTS = {"hora": "Hora", "dia": "Día", "lado": "Lado", "movimiento": "Movimiento", "objetivo": "Objetivo"}
+CUTS = {"hora": "Hora", "dia": "Día", "lado": "Lado", "movimiento": "Movimiento",
+        "salida": "Cómo salen", "objetivo": "Objetivo", "stop": "Stop", "manejo": "Mover el stop"}
+ENDS = ("Objetivo", "Asegurado", "Cierre", "Stop")
+# the stop rules every run already tried on the same entries (audit_real_data.STOP_POLICIES)
+RULES = {"sin BE ni trailing": "Fijo", "BE al ir ½ stop a favor": "Entr. ½", "BE al ir 1 stop a favor": "Entr. 1",
+         "BE+2 pts al 50% del camino": "Mitad", "trailing a 1 stop, desde +1 stop": "Sigue 1",
+         "trailing a ½ stop, desde +1.5 stop": "Sigue ½"}
 QQQ = Path(__file__).resolve().parents[2] / "market_data" / "daily" / "QQQ.csv"
 
 
@@ -102,16 +108,54 @@ def _by_move(rows, usd, _cost, _pv, qqq):
     return _table(rows["year"], third.map(lambda i: MOVES[i]), usd, MOVES)
 
 
-def _by_target(rows, usd, cost, pv, _qqq):
-    tps = sorted((c for c in rows if re.fullmatch(r"tp:[\d.]+", c)), key=lambda c: float(c[3:]))
-    if not tps:
+def _against_plan(rows, usd, cost, pv, prefix, others=None):
+    """The plan next to other ways to run the same entries (columns `prefix`k)."""
+    if others is None:
+        cols = sorted((c for c in rows if re.fullmatch(prefix + r"[\d.]+", c)), key=lambda c: float(c[len(prefix):]))
+        others = [(f"{c[len(prefix):]}×", rows[c]) for c in cols]
+    if not others:
         return None
-    parts = [(PLAN, usd), *((f"{c[3:]}×", (rows[c] - cost) * pv) for c in tps)]
+    parts = [(PLAN, usd), *((n, (v - cost) * pv) for n, v in others)]
     return _table(np.tile(rows["year"], len(parts)), np.repeat([n for n, _ in parts], len(rows)),
                   np.concatenate([v for _, v in parts]), [n for n, _ in parts])
 
 
-_MAKERS = {"hora": _by_hour, "dia": _by_day, "lado": _by_side, "movimiento": _by_move, "objetivo": _by_target}
+def _by_target(rows, usd, cost, pv, _qqq):
+    return _against_plan(rows, usd, cost, pv, "tp:")
+
+
+def _by_stop(rows, usd, cost, pv, _qqq):
+    return _against_plan(rows, usd, cost, pv, "sl:")
+
+
+def _by_rule(rows, usd, cost, pv, _qqq):
+    txt, others = rows["policy_pnl"].astype(str), []
+    for key, name in RULES.items():
+        v = pd.to_numeric(txt.str.extract("'" + re.escape(key) + r"': (?:np\.float64\()?(-?[\d.]+(?:e-?\d+)?)")[0])
+        if v.notna().any():
+            others.append((name, v))
+    return _against_plan(rows, usd, cost, pv, "", others)
+
+
+def _by_end(rows, usd, _cost, pv, _qqq):
+    """How the trades ended, in dollars; "nota" = what happened inside them."""
+    stop = rows["exit"] == "STOP"
+    full = stop & (rows["pnl_pts"] < -0.5 * rows["risk_pts"])
+    end = pd.Series("Cierre", index=rows.index).mask(rows["exit"].isin(["TP1", "TP2"]), "Objetivo") \
+        .mask(stop, "Asegurado").mask(full, "Stop")
+    t = _table(rows["year"], end, usd, ENDS)
+    if "mfe_r" in rows and full.any():
+        lost, open_ = rows[full], rows[(end == "Cierre")]
+        t["nota"] = {"stops": int(full.sum()), "medio": float((lost["mfe_r"] >= 0.5).mean()),
+                     "uno": float((lost["mfe_r"] >= 1).mean()),
+                     "luego": float((lost["luego_tp"].astype(str) == "True").mean()),
+                     "cierres": len(open_), "mejor": float((open_["mfe_r"] * open_["risk_pts"]).mean() * pv) if len(open_) else None,
+                     "quedo": float(usd[end == "Cierre"].mean()) if len(open_) else None}
+    return t
+
+
+_MAKERS = {"hora": _by_hour, "dia": _by_day, "lado": _by_side, "movimiento": _by_move,
+           "salida": _by_end, "objetivo": _by_target, "stop": _by_stop, "manejo": _by_rule}
 
 
 @functools.lru_cache(maxsize=64)
