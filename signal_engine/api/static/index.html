@@ -1087,7 +1087,7 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
 
     <!-- ═════════ 3 · BACKTEST ═════════ -->
     <section class="view" id="v-backtest">
-      <div class="subt" data-g="bt"><button type="button" data-p="res">Resultados</button><button type="button" data-p="new">Nueva prueba<span class="run" id="bt-run" hidden></span></button><button type="button" data-p="hr">Cuándo ganan</button><button type="button" data-p="id">Otras estrategias</button><button type="button" data-p="ac">Acciones</button><button type="button" data-p="fo">Fondeo</button><button type="button" data-p="lab">Laboratorio</button></div>
+      <div class="subt" data-g="bt"><button type="button" data-p="res">Resultados</button><button type="button" data-p="new">Nueva prueba<span class="run" id="bt-run" hidden></span></button><button type="button" data-p="hr">Cuándo ganan</button><button type="button" data-p="id">Otras estrategias</button><button type="button" data-p="mj">Mejorar</button><button type="button" data-p="ac">Acciones</button><button type="button" data-p="fo">Fondeo</button><button type="button" data-p="lab">Laboratorio</button></div>
       <div data-pane="bt:new" class="panel mb">
         <div class="ph"><h2>Nueva prueba</h2><div class="gap"></div>
           <span class="pill"><span class="k">estado</span><span class="v" id="bt-state">—</span></span></div>
@@ -1132,6 +1132,13 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
           <p class="foot" style="padding:0 18px;margin:14px 0">Ideas distintas al FVG 15, con las mismas reglas para todas: 5 MNQ, comisiones y deslizamiento, desde 2018. Cada idea se prueba con varias configuraciones y aquí se juzga <b>la del medio, no la mejor</b>, para no premiar la suerte.</p>
           <div style="padding:0 18px 16px" class="owner-only"><button type="button" class="pbtn on" id="id-go">Probar todas</button></div></div>
         <div id="id-body"></div>
+      </div>
+      <div data-pane="bt:mj">
+        <div class="panel mb"><div class="ph"><h2>Mejorar TENDENCIA</h2><div class="gap"></div><span class="foot" style="margin:0" id="mj-state">—</span></div>
+          <p class="foot" style="padding:0 18px;margin:14px 0">Prueba la estrategia nueva con un cambio a la vez, y también junto al FVG 15 VWAP (Set up 10). Un cambio solo cuenta como mejora si gana más por cada dólar que cae <b>en las dos mitades del periodo</b> y es difícil que sea suerte. No cambia ningún set up que esté corriendo.</p>
+          <div style="padding:0 18px 16px" class="owner-only"><button type="button" class="pbtn on" id="mj-go">Probar mejoras y mezcla</button></div></div>
+        <div id="mj-res"></div>
+        <details class="codet" id="mj-wrap" hidden><summary>Ver el informe en texto</summary><pre class="report" id="mj-out"></pre></details>
       </div>
       <div data-pane="bt:ac">
         <div class="panel mb"><div class="ph"><h2>FVG 15 en acciones</h2><div class="gap"></div><span class="foot" style="margin:0" id="ac-state">—</span></div>
@@ -2854,6 +2861,49 @@ $("ac-go").onclick = async () => {
 };
 document.querySelector('.subt[data-g="bt"]').addEventListener("click", e => { if (e.target.closest('[data-p="ac"]')) { acLoad(); acPoll(); } });
 if (!document.querySelector('[data-pane="bt:ac"]').classList.contains("sub-off")) { acLoad(); acPoll(); }
+// Mejorar: TENDENCIA with one change at a time, and mixed with the FVG 15
+const MJ = { timer: 0, state: null };
+const MJ_V = { base: ["neutral", "Referencia"], mejora: ["good", "Mejora"], suerte: ["warn", "Puede ser suerte"], igual: ["neutral", "Casi igual"], peor: ["bad", "Peor"] };
+async function mjLoad() {
+  try { mjPaint((await api("/api/mejorar/result")).result); }
+  catch (e) { $("mj-res").innerHTML = `<div class="panel mb"><div class="empty">No pude leerlo: ${esc(e.message)}</div></div>`; }
+}
+function mjPaint(r) {
+  const box = $("mj-res");
+  if (!r) { box.innerHTML = `<div class="panel mb"><div class="empty">Todavía no la has corrido. Tarda pocos minutos.</div></div>`; return; }
+  const R = `style="text-align:right"`, badge = v => `<span class="badge ${MJ_V[v][0]}">${MJ_V[v][1]}</span>`, m = r.mix || {},
+    head = (first, extra) => `<thead><tr><th>${first}</th><th ${R}>Ganancia</th><th ${R}>Peor caída</th><th ${R}>Años ganados</th>${extra}</tr></thead>`,
+    row = (x, extra) => `<tr><td class="nm" style="color:var(--ink-1);white-space:normal;min-width:128px">${esc(x.name)}<small class="hide-s" style="color:var(--ink-3)"> · ${esc(x.about)}</small><div style="margin-top:4px">${badge(x.verdict)}</div></td><td class="num ${cls(x.net)}" ${R}>${usd0(x.net)}</td><td class="num" ${R}>${usd0(-x.dd)}</td><td class="num" ${R}>${x.won} de ${Object.keys(x.years).length}</td>${extra(x)}</tr>`,
+    years = rows => { const ys = Object.keys(rows[0].years).sort(); return hrTable(rows.map(x => ({ name: x.name, v: Object.fromEntries(ys.filter(y => x.years[y] != null).map(y => [y, [x.years[y], null]])) })), ys, "Año por año"); };
+  const good = r.changes.filter(x => x.verdict === "mejora"), ap = r.changes.reduce((a, b) => b.apex.pass > a.apex.pass ? b : a), mix = (m.rows || []).slice(2).filter(x => x.verdict === "mejora");
+  box.innerHTML = `<div class="panel mb"><div class="ph"><h2>En resumen</h2><div class="gap"></div><span class="foot" style="margin:0">${esc(r.start)} → ${esc(r.end)}</span></div><div class="pb">
+      <p style="margin:0 0 10px"><b>Mejoras:</b> ${good.length ? `${good.map(x => esc(x.name)).join(", ")} mejora${good.length > 1 ? "n" : ""} en las dos mitades, y es difícil que sea suerte.` : "ningún cambio mejora con claridad. Mejor dejarla como está."}</p>
+      <p style="margin:0 0 10px"><b>Cuenta Apex de ${esc(r.account)}:</b> la que más pasa es "${esc(ap.name)}" con ${ap.apex.mnq} MNQ: ${pct(ap.apex.pass, 0)} de los intentos. Al azar pasaría cerca de ${pct(r.luck, 0)}.</p>
+      <p style="margin:0"><b>Mezcla:</b> ${m.error ? esc(m.error) : mix.length ? `${mix.map(x => esc(x.name)).join(", ")} da${mix.length > 1 ? "n" : ""} un camino más parejo que TENDENCIA sola.` : "ninguna mezcla le gana con claridad a TENDENCIA sola."}</p></div></div>
+    <div class="panel mb"><div class="ph"><h2>TENDENCIA con un cambio a la vez</h2><div class="gap"></div><span class="foot" style="margin:0">5 MNQ</span></div><div class="pb tight scroll" style="max-height:none"><table>${head("Cambio", `<th ${R}>Peor trade</th><th ${R}>Pasa Apex</th>`)}<tbody>${r.changes.map(x => row(x, y => `<td class="num" ${R}>${usd0(y.worst)}</td><td class="num" ${R}>${pct(y.apex.pass, 0)}<small style="display:block;color:var(--ink-3)">${y.apex.mnq} MNQ</small></td>`)).join("")}</tbody></table></div>
+      <p class="foot" style="padding:0 18px 16px"><b>Pasa Apex:</b> comprando una evaluación de ${esc(r.account)} cada día, con el tamaño que más pasa y mirando también el peor momento de cada trade. Son ${r.changes.length - 1} cambios: alguno puede verse bien por suerte.</p>
+      <div class="pb tight scroll" style="max-height:none">${years(r.changes)}</div></div>` + (m.error ? "" : `
+    <div class="panel mb"><div class="ph"><h2>TENDENCIA y FVG 15 juntos</h2><div class="gap"></div><span class="foot" style="margin:0">${esc(m.start)} → ${esc(m.end)}</span></div><div class="pb tight scroll" style="max-height:none"><table>${head("Mezcla", `<th ${R}>Meses en verde</th>`)}<tbody>${m.rows.map(x => row(x, y => `<td class="num" ${R}>${pct(y.months, 0)}</td>`)).join("")}</tbody></table></div>
+      <p class="foot" style="padding:0 18px">${m.corr < 0.2 ? "Casi no se parecen: cuando una pierde, la otra no tiene por qué perder. Eso es lo que hace útil una mezcla." : m.corr < 0.5 ? "Se parecen un poco: la mezcla suaviza algo las caídas." : "Se parecen mucho: suelen ganar y perder los mismos días, así que mezclarlas ayuda poco."} De los días en que operaron las dos, perdieron juntas el ${pct(m.both_lost, 0)}.</p>
+      <p class="foot" style="padding:0 18px 16px">El FVG 15 con 5 MNQ, según lo que tenía TENDENCIA al entrar: hacia el mismo lado <b class="${cls(m.agree.mismo.usd)}">${usd0(m.agree.mismo.usd)}</b> (${m.agree.mismo.n} trades), en contra <b class="${cls(m.agree.contra.usd)}">${usd0(m.agree.contra.usd)}</b> (${m.agree.contra.n}), sin trade abierto <b class="${cls(m.agree.nada.usd)}">${usd0(m.agree.nada.usd)}</b> (${m.agree.nada.n}).</p>
+      <div class="pb tight scroll" style="max-height:none">${years(m.rows)}</div></div>`);
+}
+async function mjPoll() {
+  clearTimeout(MJ.timer);
+  try {
+    const st = await api("/api/mejorar/status"), was = MJ.state;
+    MJ.state = st.state;
+    $("mj-state").textContent = { idle: "sin correr", running: `probando… ${st.elapsed ?? 0} s`, done: "lista", failed: "falló: mira el informe" }[st.state] || st.state;
+    $("mj-go").disabled = st.state === "running";
+    if (st.text) { $("mj-wrap").hidden = false; $("mj-out").textContent = st.text; }
+    if (st.state === "failed") $("mj-wrap").open = true;
+    if (was === "running" && st.state === "done") mjLoad();
+    if (st.state === "running") MJ.timer = setTimeout(mjPoll, 3000);
+  } catch (e) { $("mj-state").textContent = "⚠ " + e.message; if (MJ.state === "running") MJ.timer = setTimeout(mjPoll, 6000); }
+}
+$("mj-go").onclick = async () => { try { await api("/api/mejorar/run", { method: "POST" }); mjPoll(); } catch (e) { $("mj-state").textContent = "⚠ " + e.message; } };
+document.querySelector('.subt[data-g="bt"]').addEventListener("click", e => { if (e.target.closest('[data-p="mj"]')) { mjLoad(); mjPoll(); } });
+if (!document.querySelector('[data-pane="bt:mj"]').classList.contains("sub-off")) { mjLoad(); mjPoll(); }
 // every saved run, grouped by its dates: only the ones of the same period compare fairly
 const CMP = { net: ["Resultado", t => t.pts], avg: ["Por trade", t => t.pts / t.n], pf: ["Factor", t => t.pf ?? 99], wr: ["Acierto", t => t.wr],
   dd: ["Peor caída", t => -t.dd_pts], n: ["Trades", t => t.n] };

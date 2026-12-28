@@ -33,6 +33,7 @@ from . import maintenance
 from .backtest import STRATEGY_INFO, BacktestError, BacktestManager
 from .lab import LabError, LabManager
 from .acciones import StocksManager
+from .mejorar import ImproveManager
 from .pdfs import PdfMaker
 from .portafolio import PortfolioError, PortfolioManager
 from .accounts import COOKIE, SESSION_DAYS, AccountError, Accounts, Throttle
@@ -88,6 +89,7 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
     lab = lab or LabManager(backtests.root, python=backtests.python)
     portfolio = PortfolioManager(backtests.root, python=backtests.python)
     stocks = StocksManager(backtests.root, python=backtests.python)
+    improve = ImproveManager(backtests.root, python=backtests.python)
     practice = PracticeKey(Path(backtests.root) / "data_store" / "practice_key")
     app.state.practice = practice
     restart_fn = restart_fn or maintenance.schedule_restart
@@ -864,6 +866,22 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
         except PortfolioError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
 
+    # -- TENDENCIA: changes and the mix with the FVG 15 ("Backtest" > Mejorar) #
+    @app.get("/api/mejorar/status")
+    def mejorar_status() -> dict:
+        return improve.status()
+
+    @app.get("/api/mejorar/result")
+    def mejorar_result() -> dict:
+        return {"result": improve.result()}
+
+    @app.post("/api/mejorar/run")
+    def mejorar_run() -> dict:
+        try:
+            return improve.start()
+        except PortfolioError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
     # -- Remote maintenance (dashboard "Sistema"): update + restart --------- #
     def _restart_block() -> str | None:
         if not supervised:
@@ -874,6 +892,8 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
             return "Se está probando el portafolio: reiniciar lo cortaría. Espera a que termine."
         if stocks.running():
             return "Se está probando el bot de acciones: reiniciar lo cortaría. Espera a que termine."
+        if improve.running():
+            return "Se están probando las mejoras de TENDENCIA: reiniciar lo cortaría. Espera a que termine."
         if lab.running():
             return "El laboratorio está corriendo: reiniciar lo cortaría. Espera a que termine."
         return None

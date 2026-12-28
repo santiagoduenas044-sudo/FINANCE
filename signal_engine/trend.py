@@ -39,13 +39,22 @@ class Trade:
     line: float                  # where it would have left when it entered
     closed: pd.Timestamp | None = None
     exit: float | None = None
-    why: str = ""                # vuelve / cierre
+    why: str = ""                # vuelve / cierre / stop
     best: float = 0.0            # points in favour / against while it was open
     worst: float = 0.0
 
     @property
     def points(self) -> float:
         return self.side * (self.exit - self.entry)
+
+
+@dataclass(frozen=True)
+class Extra:
+    """Changes that are being TESTED (scripts/mejorar.py). Set up 29 uses none."""
+    stop: float | None = None    # fixed stop, % of the entry price
+    even: float | None = None    # stop to the entry once it is this % in favour
+    one: bool = False            # one entry a day
+    last: int = LAST             # last minute it may enter
 
 
 def band(open_: float, prev_close: float, reach: float, mult: float = MULT) -> tuple[float, float]:
@@ -87,43 +96,71 @@ class Day:
         return abs(self.at(minute)[0] / self.open - 1)
 
 
-def simulate(m1: pd.DataFrame, mult: float = MULT, every: int = EVERY, days: int = DAYS,
-             short_days: bool = True) -> list[Trade]:
-    """Every trade on 1-minute bars (New York time, no zone), filled at the open
-    of the minute after each decision, before costs."""
+def sessions(m1: pd.DataFrame, days: int = DAYS) -> list[tuple[Day, list[Day]]]:
+    """[(day, the days before it)] of every day that can be traded."""
     mins = m1.index.hour * 60 + m1.index.minute
     rth = m1[(mins >= OPEN) & (mins < 960)]
-    out: list[Trade] = []
-    past: list[Day] = []
+    out, past = [], []
     for _, bars in rth.groupby(rth.index.normalize()):
         d = Day(bars)
         if d.open is None:
             continue
         if len(past) > days:
-            out += _one_day(d, past, mult, every, short_days and is_short(d.date), days)
+            out.append((d, past))
         past = [*past[-days:], d]
     return out
 
 
-def _one_day(d: Day, past: list[Day], mult, every, short, days) -> list[Trade]:
+def simulate(m1: pd.DataFrame, mult: float = MULT, every: int = EVERY, days: int = DAYS,
+             short_days: bool = True, extra: Extra = Extra(), ready: list | None = None) -> list[Trade]:
+    """Every trade on 1-minute bars (New York time, no zone), filled at the open
+    of the minute after each decision, before costs. `ready`: sessions(m1),
+    to try several `extra` without preparing the days again."""
+    return [t for d, past in (sessions(m1, days) if ready is None else ready)
+            for t in _one_day(d, past, mult, every, short_days and is_short(d.date), days, extra)]
+
+
+def _one_day(d: Day, past: list[Day], mult, every, short, days, x: Extra = Extra()) -> list[Trade]:
     out: list[Trade] = []
     t: Trade | None = None
-    last, flat = (SHORT_LAST, SHORT_FLAT) if short else (LAST, FLAT)
+    last, flat = (min(SHORT_LAST, x.last), SHORT_FLAT) if short else (x.last, FLAT)
     o, h, lo = (d.bars[c].to_numpy(float) for c in ("open", "high", "low"))
     prev = past[-1].close[-1]
     end = min(int(np.searchsorted(d.minute, flat)), len(o) - 1)
+    seen = 0                                      # first minute the stop has not been checked on
+    even = False
 
-    def leave(i: int, why: str) -> None:
-        t.closed, t.exit, t.why = d.bars.index[i], float(o[i]), why
+    def leave(i: int, why: str, price: float | None = None) -> None:
+        t.closed, t.exit, t.why = d.bars.index[i], float(o[i]) if price is None else price, why
         a = int(d.bars.index.searchsorted(t.opened))
-        up, dn = h[a:max(i, a + 1)].max() - t.entry, t.entry - lo[a:max(i, a + 1)].min()
+        z = max(i + (price is not None), a + 1)
+        up, dn = h[a:z].max() - t.entry, t.entry - lo[a:z].min()
         t.best, t.worst = (up, dn) if t.side > 0 else (dn, up)
+        if price is not None:                     # the stop minute may have gone further, but we were out
+            t.worst = max(min(t.worst, -t.points), 0.0) if not even else t.worst
         out.append(t)
+
+    def stopped(i: int) -> bool:
+        """Did the stop go in the minutes before `i`? A jump fills at the open."""
+        nonlocal seen, even
+        if x.stop is None and x.even is None:
+            return False
+        for k in range(seen, i):
+            stop = t.entry if even else None if x.stop is None else t.entry * (1 - t.side * x.stop / 100)
+            if stop is not None and ((lo[k] <= stop) if t.side > 0 else (h[k] >= stop)):
+                leave(k, "stop", float(min(stop, o[k]) if t.side > 0 else max(stop, o[k])))
+                return True
+            if x.even is not None and t.side * ((h[k] if t.side > 0 else lo[k]) / t.entry - 1) >= x.even / 100:
+                even = True                       # from the next minute on
+        seen = i
+        return False
 
     for minute in range(FIRST, 955, every):
         i = int(np.searchsorted(d.minute, minute))
         if i >= end or d.minute[i] != minute:
             continue
+        if t and stopped(i):
+            t = None
         price, vwap = d.at(minute)
         reach = float(np.mean([p.reach(minute) for p in past[-days:]]))
         top, bottom = band(d.open, prev, reach, mult)
@@ -132,8 +169,9 @@ def _one_day(d: Day, past: list[Day], mult, every, short, days) -> list[Trade]:
         if t and want != side:
             leave(i, "vuelve")
             t = None
-        if want and t is None and minute <= last:
+        if want and t is None and minute <= last and not (x.one and out):
             t = Trade(want, d.bars.index[i], float(o[i]), max(top, vwap) if want > 0 else min(bottom, vwap))
-    if t:
+            seen, even = i, False
+    if t and not stopped(end):
         leave(end, "cierre")
     return out
