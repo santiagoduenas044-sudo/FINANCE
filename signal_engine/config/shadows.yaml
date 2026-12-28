@@ -17,6 +17,8 @@
 # orbit: settings = changes to APERTURA's rules (opening_range.OrbSettings).
 # vs:    the set up it copies with one change (compared as a pair every day).
 
+# kind:  tendencia = it runs signal_engine/trend.py instead of the FVG zones.
+
 # retired: true = the set up never runs again (no switch turns it back on);
 #        its record stays and shows in the dashboard and the PDF.
 #
@@ -316,6 +318,15 @@ ghost:
         breakeven_after_tp1: false
         clear_path: null
         entry_hours: [["10:00", "11:00"], ["13:00", "14:00"]]
+
+  # 28-dic: its own strategy (signal_engine/trend.py), nothing to do with the FVG.
+  # 2018-2026 with costs: 8 of 9 years won. The paper record is the real test.
+  - id: tendencia
+    setup: 29
+    kind: tendencia
+    name: "TENDENCIA"
+    about: "Entra cuando el precio se aleja de la apertura más de lo normal (promedio de 14 días) y va a favor del VWAP. Mira cada 30 minutos, de 10:00 a 15:30. Sale cuando el precio vuelve a lo normal o a las 15:55. No tiene objetivo ni stop fijos."
+    strategy: zones_1m          # only the costs and the 5 MNQ position come from here
 
   - id: zonas_1m_noche_tendencia
     setup: 11

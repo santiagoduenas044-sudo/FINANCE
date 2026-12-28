@@ -1103,6 +1103,8 @@ class BotRuntime:
                  "INVALIDATION": "invalidado"}.get(reason, "stop")
         if reason == "STOP" and pts >= 0:
             label = "BE+" if pts > 0.01 else "breakeven"
+        if (tr := (d.get("context") or {}).get("trend")):                # TENDENCIA (Set up 29)
+            label = "lo normal" if reason == "INVALIDATION" else f"cierre {tr['flat']}"
         num = (d.get("context") or {}).get("idea_number")
         return (f"IDEA #{num} · " if num is not None else "") + \
             f"{symbol} · cerró en {label} · {pts:+.2f} pts"

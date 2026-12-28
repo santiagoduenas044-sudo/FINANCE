@@ -68,7 +68,7 @@ class BacktestManager:
         out = [{"setup": 1, "label": main_setup_label("GHOST"),
                 "about": "La estrategia de GHOST tal cual."}]
         for sp in sorted(load_specs("ghost"), key=lambda x: x.setup or 0):
-            if sp.setup and not sp.retired:
+            if sp.setup and not sp.retired and sp.kind == "zonas":      # TENDENCIA: "Las 9 nuevas"
                 out.append({"setup": sp.setup, "label": sp.label, "about": sp.about})
         return out
 

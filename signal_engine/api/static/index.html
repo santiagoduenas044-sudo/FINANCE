@@ -2782,7 +2782,7 @@ async function idLoad() {
 function idPaint(r) {
   if (!r) { $("id-body").innerHTML = `<div class="panel mb"><div class="empty">Todavía no las has probado. Toca "Probar todas".</div></div>`; return; }
   const V = { seguir: ["good", "Vale la pena seguir"], dudosa: ["warn", "Dudosa"], no: ["bad", "No gana"] };
-  $("id-body").innerHTML = `<div class="panel mb"><p class="foot" style="padding:14px 18px;margin:0">Cada una también está en <b>Resultados</b>, con su curva, sus meses, su PDF y su Fondeo.</p></div>` + r.families.map(f => { const m = f.mid, [c, t] = V[f.verdict], ys = Object.keys(m.by_year).sort();
+  $("id-body").innerHTML = `<div class="panel mb"><p class="foot" style="padding:14px 18px;margin:0">Al terminar una prueba nueva, cada una queda también en <b>Resultados</b>, con su curva, sus meses, su PDF y su Fondeo.</p></div>` + r.families.map(f => { const m = f.mid, [c, t] = V[f.verdict], ys = Object.keys(m.by_year).sort();
     return `<div class="panel mb"><div class="ph"><h2>${esc(f.name)}</h2><div class="gap"></div><span class="badge ${c}">${t}</span></div>
       <p class="foot" style="padding:0 18px;margin:12px 0">${esc(ID_TXT[f.name] || "")} Ganan <b>${f.earn} de ${f.variants}</b> configuraciones; sin sus dos mejores años, <b>${f.firm}</b>.</p>
       <div class="pb tight scroll" style="max-height:none">${hrTable([{ name: "Resultado", v: m.by_year && Object.fromEntries(ys.map(y => [y, [m.by_year[y], null]])) }], ys, "Año")}</div>

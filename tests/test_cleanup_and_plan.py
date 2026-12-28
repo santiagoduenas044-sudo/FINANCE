@@ -15,7 +15,7 @@ NY = "America/New_York"
 
 def test_only_fvg_15_runs_after_the_audit(tmp_path):
     on = {sp.setup for b in ("ghost", "orbit") for sp in load_specs(b) if is_on(b, sp, tmp_path)}
-    assert on == {5, 9, 10, 16, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28}  # 26-oct audit (+ 1) + 2.0 + horas, 24-dic without 1H
+    assert on == {5, 9, 10, 16, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29}  # 26-oct audit (+ 1) + 2.0 + horas, 24-dic without 1H
     assert main_retired("orbit") and not main_retired("ghost")
 
 

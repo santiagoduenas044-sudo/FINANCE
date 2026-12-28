@@ -65,6 +65,8 @@ def entry_text(t: dict, per_pt: float, position: str, record: str | None = None)
     entry, stop = t.get("entry"), t.get("stop")
     tps = list(t.get("take_profits") or [x for x in (t.get("tp1"), t.get("tp2")) if x is not None])
     final = tps[-1] if tps else None
+    if ctx.get("trend"):
+        return _trend_entry(t, ctx["trend"], per_pt, record)
     rules = _rules(t)
     tf = _TF.get(t.get("timeframe") or "", t.get("timeframe") or "")
     lines = []
@@ -103,6 +105,25 @@ def entry_text(t: dict, per_pt: float, position: str, record: str | None = None)
     if steps:
         lines.append("**El plan**")
         lines += [f"{i}. {s}" for i, s in enumerate(steps, 1)]
+    if record:
+        lines += ["", f"_{record}_"]
+    return "\n".join(lines)
+
+
+def _trend_entry(t: dict, tr: dict, per_pt: float, record: str | None) -> str:
+    """TENDENCIA (Set up 29): no fixed stop or target, so the plan is a rule."""
+    long = t.get("direction") == "LONG"
+    line = tr["line"]
+    now = (line - t["entry"]) * (1 if long else -1) * per_pt
+    lines = ["**Por qué**",
+             f"• Se movió más de lo normal para las {tr['at']} "
+             f"(lo normal: {_px(tr['bottom'])} – {_px(tr['top'])})",
+             f"• Va {'por encima' if long else 'por debajo'} del VWAP ({_px(tr['vwap'])})", "",
+             "**El plan**",
+             f"1. Cada 30 min mira el precio: si está por {'debajo' if long else 'encima'} de la línea de salida, cierra",
+             f"2. La línea ahora va en {_px(line)}" + (f" ({_usd(now)})" if per_pt else "") + " y se mueve cada 30 min",
+             f"3. Sin objetivo: sigue mientras dure el movimiento, máximo hasta las {tr['flat']}", "",
+             "⚠️ No tiene stop fijo: entre una revisión y otra puede perder más que eso."]
     if record:
         lines += ["", f"_{record}_"]
     return "\n".join(lines)
@@ -166,6 +187,8 @@ def exit_text(t: dict, per_pt: float, position: str, record: str | None = None) 
         what = f"🛑 Stop {_px(exitp)}{then} {money}"
     elif why == "EXPIRED":
         what = f"⏱ No avanzó: cierre por tiempo en {_px(exitp)}{then} {money}"
+    elif ctx.get("trend") and why == "INVALIDATION":
+        what = f"↩️ Volvió a lo normal en {_px(exitp)}{then} {money}"
     elif why == "EOD":
         what = f"🕔 Cierre del día en {_px(exitp)}{then} {money}"
     else:

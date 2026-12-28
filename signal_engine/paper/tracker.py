@@ -552,7 +552,7 @@ class PaperTradeTracker:
                         pd.Timestamp(t.closed_at) - pd.Timestamp(t.opened_at) > VOID_AFTER and \
                         _trading_day(t.closed_at) != _trading_day(t.opened_at):
                     bad.append(t)
-                elif t.r_multiple < VOID_LOSS_R:
+                elif t.r_multiple < VOID_LOSS_R and not (t.context or {}).get("no_stop"):
                     bad.append(t)
             except (TypeError, ValueError):
                 continue

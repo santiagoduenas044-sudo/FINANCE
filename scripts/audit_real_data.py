@@ -812,7 +812,7 @@ def setup_spec(number: int) -> dict:
                 "overrides": None, "label": main_setup_label("GHOST")}
     from signal_engine.runtime.shadows import load_specs
     for sp in load_specs("ghost"):
-        if sp.setup == number:
+        if sp.setup == number and sp.kind == "zonas":
             return {"strategy": sp.strategy or "legacy", "overrides": sp.overrides or None,
                     "label": sp.label}
     raise SystemExit(f"No existe el Set up {number} de GHOST")

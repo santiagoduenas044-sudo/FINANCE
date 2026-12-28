@@ -166,6 +166,12 @@ STRATEGIES: list[dict] = [
      "bot": "GHOST", "status": "en paralelo", "shadows": ["zonas_15m_vwap_horas_2"],
      "text": "FVG 15 VWAP 2.0 (Set up 26) que solo entra de 10:00 a 11:00 y de 12:00 a 15:00 (NY).",
      "lab": "Nueva (23 de dic); se mide en papel."},
+    {"code": "TENDENCIA", "name": "Seguir los días que se mueven más de lo normal", "bot": "GHOST",
+     "status": "en paralelo", "shadows": ["tendencia"],
+     "text": "No usa zonas FVG. Entra cuando el precio se aleja de la apertura más que el promedio de "
+             "14 días y va a favor del VWAP; sale cuando vuelve a lo normal o a las 15:55.",
+     "lab": "Backtest 2018–dic 2026 con costos: +$77 por trade, ganó 8 de 9 años, peor caída "
+            "−$16,765 con 5 MNQ. Nueva (28 de dic); se mide en papel."},
     {"code": "FVG 1 VWAP", "name": "Zonas 1 min día y noche a favor del VWAP",
      "bot": "GHOST", "status": "descartada", "shadows": ["zonas_1m_noche_tendencia"],
      "text": "FVG 1 que solo compra arriba del VWAP y solo vende abajo.",

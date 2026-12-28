@@ -38,6 +38,7 @@ class ShadowSpec:
     enabled: bool = True                 # default; the dashboard switch overrides it
     setup: int | None = None             # its number: "Set up 3"
     retired: bool = False                # retired: never runs again; its record stays
+    kind: str = "zonas"                  # "tendencia": its own strategy (runtime/tendencia.py)
     vs: int | None = None                # the set up it is a copy of ("pairs" in the day's message)
 
     @property
@@ -153,7 +154,10 @@ def build_ghost_shadow(spec: ShadowSpec, registry, risk_engine=None, base: Path 
         cfg = EngineConfig.load(strategy=strategy, overrides=spec.overrides or None)
         d = store_dir("ghost", spec.id, base)
         d.mkdir(parents=True, exist_ok=True)
-        rt = BotRuntime(
+        runtime = BotRuntime
+        if spec.kind == "tendencia":
+            from .tendencia import TrendRuntime as runtime
+        rt = runtime(
             DataEngine(cfg), SetupEngine(cfg, registry), SignalEngine(cfg.signals), registry,
             risk_engine=risk_engine, account=AccountState(equity=100_000.0),
             output_dispatcher=OutputDispatcher([]), live_feeds={},

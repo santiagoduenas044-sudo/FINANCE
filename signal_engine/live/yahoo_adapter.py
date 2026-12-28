@@ -44,12 +44,26 @@ _USER_AGENT = "Mozilla/5.0 (compatible; signal-engine/1.0)"
 _BAR_INTERVAL = pd.Timedelta(minutes=1)   # matches interval=1m in the request
 
 
-def _urllib_transport(ticker: str, timeout: float) -> bytes:
+def _urllib_transport(ticker: str, timeout: float, interval: str = "1m", span: str = "5d") -> bytes:
     # 5d gives ~115 hourly bars after resample — enough to warm EMA-50 on 1H.
-    url = f"{_CHART_URL.format(ticker=ticker)}?interval=1m&range=5d"
+    url = f"{_CHART_URL.format(ticker=ticker)}?interval={interval}&range={span}"
     req = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read()
+
+
+def five_minute_month(symbol: str, timeout: float = 10.0) -> pd.DataFrame:
+    """The last month in 5-minute candles, from the same Yahoo page as the live
+    bars (which only reach back 5 days). New York time without zone, each
+    candle at the minute it OPENS; the one still forming is left out."""
+    try:
+        r = json.loads(_urllib_transport(_SYMBOL_MAP[symbol], timeout, "5m", "1mo"))["chart"]["result"][0]
+        t = pd.to_datetime(r["timestamp"], unit="s", utc=True).tz_convert("America/New_York").tz_localize(None)
+        q = r["indicators"]["quote"][0]
+        df = pd.DataFrame({c: q[c] for c in ("open", "high", "low", "close", "volume")}, index=t)
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError, KeyError, IndexError, TypeError) as exc:
+        raise ConnectionError(f"yahoo 5m history failed: {type(exc).__name__}") from exc
+    return df.iloc[:-1].dropna(subset=["open", "close"]).astype(float)
 
 
 class YahooDelayedAdapter(LiveDataAdapter):
