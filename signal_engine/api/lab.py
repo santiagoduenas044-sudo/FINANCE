@@ -52,7 +52,8 @@ class LabManager:
                  "--sessions", sessions, "--estudio", estudio, "--escala", escala,
                  # the numbers too, so the strategy catalogue can show them
                  "--json-out", str(self.dir / f"{run_id}.json"),
-                 *(["--start", IDEAS_FROM] if estudio == "nuevas" else [])],
+                 *(["--start", IDEAS_FROM, "--runs-dir", str(self.root / "data_store" / "backtests")]
+                   if estudio == "nuevas" else [])],
                 cwd=self.root, env=env, stdout=fh, stderr=subprocess.STDOUT,
                 preexec_fn=(lambda: os.nice(10)) if hasattr(os, "nice") else None)
         self.current = {"id": run_id, "position": position, "sessions": sessions,

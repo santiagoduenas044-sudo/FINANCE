@@ -22,7 +22,7 @@ TINT_GOOD, TINT_BAD = (21, 128, 61), (220, 38, 38)
 L, R = 0.07, 0.93                     # page margins
 MONTHS = ("Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic")
 EXITS = {"TP1": "Objetivo", "TP2": "Objetivo", "STOP": "Stop o entrada asegurada",
-         "EOD": "Cierre del día", "INVALIDATION": "Invalidado", "EXPIRED": "Vencido"}
+         "EOD": "Cierre del día", "INVALIDATION": "Invalidado", "VUELVE": "El movimiento se devolvió", "EXPIRED": "Vencido"}
 FONTS = Path(__file__).with_name("fonts")
 
 

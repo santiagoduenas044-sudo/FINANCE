@@ -184,7 +184,8 @@ def entry_open(ts, sessions: str) -> bool:
 def run(mk: Market, signals: list[Signal], cost_pts: float, sessions: str,
         be_at: float | None = None, be_plus: float = 2.0,
         max_risk: float | None = None, steps: list[tuple[float, float]] | None = None,
-        partial: tuple[float, float] | None = None) -> list[tuple[str, float, float, int]]:
+        partial: tuple[float, float] | None = None,
+        detail: list | None = None) -> list[tuple[str, float, float, int]]:
     """One position at a time. Returns [(entry date, net points, stop points,
     entry hour ET)].
     `max_risk`: skip entries whose stop is farther than that (sizing limit).
@@ -193,7 +194,8 @@ def run(mk: Market, signals: list[Signal], cost_pts: float, sessions: str,
       steps=[(0.5, 0.0), (0.7, 0.3)]: at 50% of the way, stop to entry +
         be_plus; at 70%, stop to entry + 30% of the way (+ be_plus)...
       partial=(0.7, 0.5): at 70% close half there; the rest runs with its
-        stop at entry + be_plus."""
+        stop at entry + be_plus.
+    `detail` receives (entry bar, exit bar, long, entry, exit, stop pts, target) of each."""
     if be_at is not None and steps is None:
         steps = [(be_at, 0.0)]
     out, busy = [], 0
@@ -220,6 +222,8 @@ def run(mk: Market, signals: list[Signal], cost_pts: float, sessions: str,
         when = pd.Timestamp(mk.t[i0])
         out.append((str(when.date()), pts - cost_pts, float(risk), when.hour))
         busy = j + 1
+        if detail is not None:
+            detail.append((i0, j, s.long, float(entry), float(px), float(risk), float(tgt)))
     return out
 
 
@@ -1211,6 +1215,94 @@ def families(rows: list[dict]) -> list[dict]:
     return sorted(out, key=lambda f: (rank[f["verdict"]], -f["mid"]["rest"]))
 
 
+RUN_COST = 1.25               # points per trade, as in the set ups' backtests: 0.75 + 1 tick each side
+PENDING = "Por confirmar"     # what these runs are called next to the set ups
+
+
+def _trend_detail(mk: Market) -> list[tuple]:
+    """TENDENCIA by its own module (signal_engine/trend.py), the usual numbers."""
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from signal_engine import trend
+    at = lambda t: int(np.searchsorted(mk.t, np.datetime64(t)))              # noqa: E731
+    return [(at(t.opened), at(t.closed), t.side > 0, t.entry, t.exit, max(TICK, abs(t.entry - t.line)), None, "VUELVE" if t.why == "vuelve" else "EOD")
+            for t in trend.simulate(mk.m1)]
+
+
+def _night_detail(mk: Market, trades: Done) -> list[tuple]:
+    """NOCHE's trades as bars: bought at the 18:05 before each date."""
+    out = []
+    for d, pts, risk, _h in trades:
+        day = pd.Timestamp(d)
+        a = int(np.searchsorted(mk.t, (day - pd.Timedelta(hours=5, minutes=55)).to_datetime64()))
+        z = int(np.searchsorted(mk.t, (day + pd.Timedelta(hours=9, minutes=25)).to_datetime64()))
+        px = float(mk.o[a]) + pts
+        if abs(float(mk.o[z]) - px) > 1e-6:                      # it left by its stop, earlier
+            z = a + max(0, _first(mk.l[a:z] <= float(mk.o[a]) - risk))
+        out.append((a, z, True, float(mk.o[a]), px, risk, None))
+    return out
+
+
+def as_run(mk: Market, name: str, config: str, detail: list[tuple], pv: float, position: str) -> tuple[dict, pd.DataFrame]:
+    """One idea saved like a set up's backtest, so the dashboard shows it with
+    its curve, months, hours, PDF and Fondeo. Returns (run, one row per trade)."""
+    rows, equity, trades, cum = [], [], [], 0.0
+    ny = lambda i: pd.Timestamp(mk.t[i]).tz_localize("America/New_York", ambiguous=True, nonexistent="shift_forward")  # noqa: E731
+    for a, z, long, entry, px, risk, tgt, *known in detail:
+        s = 1 if long else -1
+        t0, t1, pts = ny(a), ny(z), s * (px - entry)
+        hi, lo = mk.h[a:max(z, a + 1)].max(), mk.l[a:max(z, a + 1)].min()
+        best, worst = (hi - entry, entry - lo) if long else (entry - lo, hi - entry)
+        why = known[0] if known else "TP1" if tgt is not None and abs(px - tgt) < 1e-6 else "STOP" if pts <= -risk + 1e-6 else "EOD"
+        cum += pts - RUN_COST
+        equity.append({"t": t1.isoformat(), "cum_pts": cum})
+        trades.append({"opened_at": t0.isoformat(), "closed_at": t1.isoformat(), "direction": "LONG" if long else "SHORT",
+                       "entry": entry, "exit_price": px, "exit": why, "pnl_pts": pts - RUN_COST, "idea": None, "direct": False})
+        rows.append({"approved": True, "date": t0.strftime("%Y-%m-%d"), "year": t0.year, "hour": t0.hour, "weekday": t0.dayofweek,
+                     "direction": "LONG" if long else "SHORT", "risk_pts": risk, "precio": entry, "exit": why, "pnl_pts": pts,
+                     "cost_pts": RUN_COST, "mfe_r": best / risk, "mae_r": -worst / risk, "luego_tp": None})
+    df = pd.DataFrame(rows)
+
+    def st(p):
+        x = stats(list(p))
+        won, lost = sum(v for v in p if v > 0), -sum(v for v in p if v <= 0)
+        return {"n": x["n"], "wr": x["wr"], "avg_pts": x["avg"], "pts": x["net"], "dd_pts": x["dd"], "pf": won / lost if lost else None}
+    net = df["pnl_pts"] - RUN_COST
+    return {"meta": {"engine": 2, "symbol": "NQ", "strategy": f"{PENDING} · {name}", "setup": name, "config": config, "data": "DATABENTO",
+                     "start": str(mk.m1.index[0].date()), "end": str(mk.m1.index[-1].date()),
+                     "sessions": int(len(rth_days(mk))), "cost_points": RUN_COST, "point_value": pv, "position": position,
+                     "generated_at": pd.Timestamp.now(tz="America/New_York").isoformat()},
+            "funnel": {}, "total": st(net), "by_kind": {}, "shadow": {}, "policies": {}, "targets": {},
+            "by_hour": {f"{h:02d}:00": st(v) for h, v in net.groupby(df["hour"])},
+            "exits": df["exit"].value_counts().to_dict(), "equity": equity, "trades": trades[-500:]}, df
+
+
+def save_runs(mk: Market, rows: list[dict], ideas: dict, folder: Path, cost: float, sessions: str) -> list[str]:
+    """The middle variant of every idea, as a backtest in `folder`."""
+    stamp, out = time.strftime("%Y%m%d-%H%M%S"), []
+    folder.mkdir(parents=True, exist_ok=True)
+    for f in families(rows):
+        name, config = f["name"], f["mid"]["name"]
+        sig, kw = ideas[config]
+        if name == "FVG 15":
+            continue                                             # its real backtests are already there
+        if name == "TENDENCIA":
+            detail, config = _trend_detail(mk), "TENDENCIA · banda ×1 · mira cada 30 min"
+        elif isinstance(sig, Done):
+            detail = _night_detail(mk, sig)
+        else:
+            detail = []
+            run(mk, sig, cost, sessions, **kw, detail=detail)
+        if not detail:
+            continue
+        run_, df = as_run(mk, name, config, detail, 10.0, "5 MNQ")
+        rid = f"{stamp}-i-{name.lower().replace(' ', '-')}"
+        df.to_csv(folder / f"{rid}.shadow.csv", index=False)
+        (folder / f"{rid}.json").write_text(json.dumps(run_))
+        out.append(rid)
+    return out
+
+
 def by_hour(trades) -> dict[int, dict]:
     """Per entry hour: trades, win rate, net $, average stop (pts). `trades`
     are run()'s tuples already sized: (date, $, stop pts, hour)."""
@@ -1253,6 +1345,7 @@ def main() -> int:
     ap.add_argument("--apex-dd", type=float, default=2500.0,
                     help="caída máxima que permite la cuenta (Apex 50K ≈ $2,500)")
     ap.add_argument("--json-out")
+    ap.add_argument("--runs-dir", help="guarda cada idea nueva como un backtest (para Resultados)")
     a = ap.parse_args()
 
     label, pv, comm = POSITIONS[a.position]
@@ -1281,7 +1374,7 @@ def main() -> int:
     # the same entries sized the other way, to compare fixed contracts with fixed $ risk
     alt = "5mnq" if riesgo else "riesgo"
     alt_pv, alt_label = POSITIONS[alt][1], ("5 MNQ fijos" if riesgo else f"riesgo fijo ${a.risk_usd:,.0f}")
-    rows, raws = [], {}
+    rows, raws, ideas = [], {}, {}
     grid = {"apertura": lambda: variants_orb(mk),
             "zonas": lambda: variants_zonas(mk),
             "proteccion": lambda: variants_proteccion(mk),
@@ -1292,6 +1385,7 @@ def main() -> int:
         raw = [(d, p - cost, *rest) for d, p, *rest in sig] if isinstance(sig, Done) else \
             run(mk, sig, cost, sessions, **kw, max_risk=a.risk_usd / pv if riesgo else None)
         raws[name] = raw
+        ideas[name] = (sig, kw)
         trades = sized_usd(raw, a.position, pv, a.risk_usd)
         tr = stats([t[1] for t in trades if t[0] < a.split])
         te = stats([t[1] for t in trades if t[0] >= a.split])
@@ -1362,6 +1456,9 @@ def main() -> int:
     mnq_cost = POSITIONS["riesgo"][2] / POSITIONS["riesgo"][1] + 2 * a.slip_ticks * TICK
     apex_table(rows, raws, a.apex_dd, extra_cost=mnq_cost - cost)
     print(f"\n({time.time() - t0:.0f} s)")
+    if a.runs_dir:
+        done = save_runs(mk, rows, ideas, Path(a.runs_dir), cost, a.sessions)
+        print(f"\nGuardadas en Resultados: {len(done)} ideas")
     if a.json_out:
         Path(a.json_out).write_text(json.dumps({"meta": {**vars(a), "cost_pts": cost, "pv": pv,
                                                           "label": label}, "rows": rows,

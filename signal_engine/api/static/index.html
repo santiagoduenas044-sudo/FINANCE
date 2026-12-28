@@ -1450,7 +1450,7 @@ const dol = (pts, pv) => (pts == null || !isFinite(pts) || !pv) ? "—"
 const symPV = sym => (posPV(sym)[0] || [null, 1])[1];
 const usd = (pts, sym) => posPV(sym).map(([k, v]) =>
   `${pts < 0 ? "−" : "+"}$${Math.abs(pts * v).toLocaleString("en-US", { maximumFractionDigits: 0 })} ${k}`).join(" · ");
-const EXIT_ES = { TP1: "TP1", TP2: "Objetivo final", STOP: "Stop", INVALIDATION: "Invalidada",
+const EXIT_ES = { VUELVE: "se devolvió", TP1: "TP1", TP2: "Objetivo final", STOP: "Stop", INVALIDATION: "Invalidada",
   CANCELLED: "Cancelada", EXPIRED: "Expirada", EOD: "Cierre fin de día" };
 const REASON_ES = { active_trade: "ya había un trade abierto", cooldown: "pausa tras un stop",
   too_late_in_session: "muy tarde", invalid_session: "fuera de horario", excessive_volatility: "volatilidad excesiva",
@@ -2709,8 +2709,8 @@ function hrPaint() {
   if (!D.length) { box.hidden = true; $("hr-all").innerHTML = `<div class="empty">${!all.length ? 'Primero corre un set up en "Nueva prueba".' : c === "movimiento" ? "Falta el precio de esos días: repite la prueba." : "Esta prueba no guardó ese dato. Repítela en \"Nueva prueba\"."}</div>`; return; }
   let cols = [...new Set(D.flatMap(r => r.cuts[c].cols))];
   if (c === "hora") cols.sort((a, b) => parseInt(a) - parseInt(b));
-  $("hr-all").innerHTML = hrTable(D.map(r => ({ k: r.label || r.name, name: r.name, small: r.label, v: r.cuts[c].all })), cols, "Set up");
-  const s = D.find(r => (r.label || r.name) === HR.sel);
+  $("hr-all").innerHTML = hrTable(D.map(r => ({ k: r.label + "|" + r.name, name: r.name, small: r.label, v: r.cuts[c].all })), cols, "Set up");
+  const s = D.find(r => r.label + "|" + r.name === HR.sel);
   box.hidden = !s; if (!s) return;
   const t = s.cuts[c], Y = t.years && Object.keys(t.years).sort();
   box.innerHTML = `<div class="ph"><h2>${esc(s.name)}, año por año</h2></div>` + (Y ? (() => {
@@ -2782,7 +2782,7 @@ async function idLoad() {
 function idPaint(r) {
   if (!r) { $("id-body").innerHTML = `<div class="panel mb"><div class="empty">Todavía no las has probado. Toca "Probar todas".</div></div>`; return; }
   const V = { seguir: ["good", "Vale la pena seguir"], dudosa: ["warn", "Dudosa"], no: ["bad", "No gana"] };
-  $("id-body").innerHTML = r.families.map(f => { const m = f.mid, [c, t] = V[f.verdict], ys = Object.keys(m.by_year).sort();
+  $("id-body").innerHTML = `<div class="panel mb"><p class="foot" style="padding:14px 18px;margin:0">Cada una también está en <b>Resultados</b>, con su curva, sus meses, su PDF y su Fondeo.</p></div>` + r.families.map(f => { const m = f.mid, [c, t] = V[f.verdict], ys = Object.keys(m.by_year).sort();
     return `<div class="panel mb"><div class="ph"><h2>${esc(f.name)}</h2><div class="gap"></div><span class="badge ${c}">${t}</span></div>
       <p class="foot" style="padding:0 18px;margin:12px 0">${esc(ID_TXT[f.name] || "")} Ganan <b>${f.earn} de ${f.variants}</b> configuraciones; sin sus dos mejores años, <b>${f.firm}</b>.</p>
       <div class="pb tight scroll" style="max-height:none">${hrTable([{ name: "Resultado", v: m.by_year && Object.fromEntries(ys.map(y => [y, [m.by_year[y], null]])) }], ys, "Año")}</div>
@@ -2794,7 +2794,10 @@ async function idPoll() {
     const st = await api("/api/lab/status"), run = st.state === "running";
     $("id-state").textContent = run ? `probando… ${Math.floor((st.elapsed || 0) / 60)} min` : st.state === "failed" ? "falló: mira el Laboratorio" : "";
     $("id-go").disabled = run;
-    if (ID.was === "running" && !run) idLoad();
+    if (ID.was === "running" && !run) {
+      idLoad();                                   // and they are now in Resultados too
+      try { BT.runs = (await api("/api/backtest/runs")).runs || []; const t = BT.runs.find(r => r.meta?.setup === "TENDENCIA"); if (t) await btSelect(t.id); else renderCompare(); } catch {}
+    }
     ID.was = st.state; if (run) ID.timer = setTimeout(idPoll, 5000);
   } catch (e) { $("id-state").textContent = "⚠ " + e.message; if (ID.was === "running") ID.timer = setTimeout(idPoll, 8000); }
 }
@@ -2980,6 +2983,9 @@ function renderBacktest() {
   $("bt-targets").innerHTML = tg.length ? btTable(tg.map(([k, s]) => btRow(k, s, pv, s && s.pts === bestT ? ' class="best"' : "")).join(""))
     + `<p class="foot" style="padding:0 8px 8px">Mismas entradas y stops; solo cambia dónde se toma la ganancia.</p>`
     : `<div class="empty">Este backtest es anterior a la comparación de objetivos.</div>`;
+  // the new ideas have no table of other stops, targets or filters: no empty boxes
+  for (const [id, has] of [["bt-policies", pol.length], ["bt-targets", tg.length || typeof m.setup !== "string"], ["bt-mix", Object.keys(d.by_kind || {}).length]])
+    $(id).closest(".panel").hidden = !has;
   $("bt-hours").innerHTML = btTable(Object.entries(d.by_hour || {}).map(([h, s]) => btRow(h, s, pv)).join(""));
   $("bt-mix").innerHTML = btTable(
     Object.entries(d.by_kind || {}).map(([k, s]) => btRow(k === "directa" ? "⚡ señal directa" : "🟢 con aviso", s, pv)).join("") +
@@ -3967,7 +3973,7 @@ pdfButton("j-pdf", () => "/api/record.pdf", () => `record-set-ups-${fmtDate.form
 const btPdfAll = pdfButton("bt-pdf-all", () => "/api/backtest/pdf" + (BT.sel ? "?like=" + encodeURIComponent(BT.sel) : ""),
   () => `backtest-set-ups-${BT.data?.meta ? BT.data.meta.start + "-a-" + BT.data.meta.end : fmtDate.format(new Date())}.pdf`, btPdfWait);
 const btPdfReset = pdfButton("bt-pdf-one", () => "/api/backtest/pdf?run=" + encodeURIComponent(BT.sel || ""),
-  () => `backtest-${String(BT.data?.meta?.strategy || BT.sel).split(" · ")[0].toLowerCase().replace(/[^a-z0-9]+/g, "-")}.pdf`, btPdfWait);
+  () => `backtest-${String(BT.data?.meta?.strategy || BT.sel).toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-")}.pdf`, btPdfWait);
 function jStats(T) {
   const n = T.length, v = T.reduce((s, t) => s + (t.net_usd || 0), 0);
   const W = T.filter(t => (t.net_usd || 0) > 0), L = T.filter(t => (t.net_usd || 0) < 0);
