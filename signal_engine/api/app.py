@@ -866,6 +866,12 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
         except PortfolioError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
 
+    @app.get("/api/retraso")
+    def alert_delay() -> dict:
+        """How late the prices and the alerts come (for placing orders by hand)."""
+        d = getattr(runtime, "delay", None)
+        return {"result": d.summary() if d is not None else None}
+
     # -- TENDENCIA: changes and the mix with the FVG 15 ("Backtest" > Mejorar) #
     @app.get("/api/mejorar/status")
     def mejorar_status() -> dict:

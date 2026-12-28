@@ -55,6 +55,7 @@ class Extra:
     even: float | None = None    # stop to the entry once it is this % in favour
     one: bool = False            # one entry a day
     last: int = LAST             # last minute it may enter
+    late: int = 0                # minutes between the look and the order, by hand
 
 
 def band(open_: float, prev_close: float, reach: float, mult: float = MULT) -> tuple[float, float]:
@@ -159,6 +160,7 @@ def _one_day(d: Day, past: list[Day], mult, every, short, days, x: Extra = Extra
         i = int(np.searchsorted(d.minute, minute))
         if i >= end or d.minute[i] != minute:
             continue
+        j = i + x.late                            # when the order is really in
         if t and stopped(i):
             t = None
         price, vwap = d.at(minute)
@@ -166,12 +168,13 @@ def _one_day(d: Day, past: list[Day], mult, every, short, days, x: Extra = Extra
         top, bottom = band(d.open, prev, reach, mult)
         side = t.side if t else 0
         want = decide(side, price, vwap, top, bottom)
-        if t and want != side:
-            leave(i, "vuelve")
+        if t and want != side and j < end:        # its stop may still go before the hand
+            if not stopped(j):
+                leave(j, "vuelve")
             t = None
-        if want and t is None and minute <= last and not (x.one and out):
-            t = Trade(want, d.bars.index[i], float(o[i]), max(top, vwap) if want > 0 else min(bottom, vwap))
-            seen, even = i, False
+        if want and t is None and minute <= last and j < end and not (x.one and out):
+            t = Trade(want, d.bars.index[j], float(o[j]), max(top, vwap) if want > 0 else min(bottom, vwap))
+            seen, even = j, False
     if t and not stopped(end):
         leave(end, "cierre")
     return out

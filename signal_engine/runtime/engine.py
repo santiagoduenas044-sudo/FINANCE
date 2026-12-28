@@ -112,6 +112,8 @@ class BotRuntime:
     ghost_market_read: dict[str, list[str]] = field(default_factory=dict, init=False)
     # parallel paper variants (runtime/shadows.py): fed this runtime's bars
     shadows: list = field(default_factory=list, init=False)
+    # how late the bars and the alerts are (runtime/retraso.py); live bot only
+    delay: object = field(default=None, init=False)
     # economic calendar (signal_engine/news.py), shared with the shadows
     news: object = field(default=None, init=False)
     swing: object = field(default=None, init=False)         # stock swing alerts (swing.py)
@@ -359,6 +361,10 @@ class BotRuntime:
             position, per_pt = next(iter(pv.items()))
             both = line(self, spec.setup, per_pt, commission_per_trade(position))
             text += f"\n_{both}_" if both else ""
+        if getattr(self, "delay", None) is not None and kind in ("open", "close"):
+            late = self.delay.alert(spec.setup, spec.label, kind, trade, self.now_fn())
+            if late is not None and spec.kind == "tendencia":
+                text += f"\n⏱ Precio de hace {max(1, round(late / 60))} min: mira el de ahora antes de poner la orden."
         png = self._shadow_chart(spec, rt, kind, trade)
         self.output_dispatcher.publish_note(title=title, text=text, color=color,
                                             key=f"setup:{spec.id}:{trade.signal_id}:{kind}",

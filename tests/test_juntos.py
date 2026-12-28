@@ -49,6 +49,7 @@ def test_a_set_up_switched_off_still_counts(tmp_path):
 
 def test_their_messages_carry_the_added_record():
     rt, sent = _runtime(), []
+    rt.delay = None
     rt.output_dispatcher = NS(publish_note=lambda **k: sent.append(k["text"]))
     rt._point_values, rt._shadow_chart = (lambda s: {"5 MNQ": 10.0}), (lambda *a: None)
     for spec, srt in rt.shadows:

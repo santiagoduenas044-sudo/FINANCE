@@ -167,3 +167,62 @@ def test_its_pdf(tmp_path, monkeypatch):
     except FileNotFoundError:
         pytest.skip("pdftotext")
     assert "Mejorar TENDENCIA" in text and "Stop 0.25 %" in text and "Falta el backtest" in text
+
+
+def test_orders_placed_late():
+    df = _market(seed=7)
+    now, late = trend.simulate(df, extra=Extra()), trend.simulate(df, extra=Extra(late=10))
+    ten = pd.Timedelta(minutes=10)
+    kept = {t.opened: t for t in late}
+    assert len(late) > 20
+    for t in now:
+        z = kept.get(t.opened + ten)
+        if z is None:
+            continue                                                # too close to the end of the day
+        assert z.side == t.side and z.entry == df.loc[t.opened + ten, "open"]
+        assert z.closed == (t.closed if t.why == "cierre" else t.closed + ten)      # 15:55 needs no message
+    # the stop is an order already placed: it does not wait for the hand
+    for t in trend.simulate(df, extra=Extra(stop=0.1, late=10)):
+        if t.why == "stop":
+            stop = t.entry * (1 - t.side * 0.001)
+            assert t.side * (t.exit - stop) <= 1e-9
+            assert (df.loc[t.opened:t.closed, "low"].iloc[:-1] > stop).all() if t.side > 0 else True
+
+
+def test_accounts_and_their_first_payout():
+    by = {a["name"]: a for a in mj.FUNDED}
+    eod, live, free = by["Apex 50K EOD"], by["Instantánea, límite en vivo"], by["50K sin fecha límite"]
+    won = lambda *a: mj.payout(*a)[0]                                      # noqa: E731
+    day = lambda *t: [(1 + i, x) for i, x in enumerate(t)]                 # noqa: E731
+    # +1,600 at its best and back to +10: the live limit went up to 100 and it is lost; the end-of-day one goes on
+    run = [(5.0, 1.0, 800.0)]
+    assert won(day(run), 0, 1, live) == "pierde" and won(day(run), 0, 1, eod) == "sin terminar"
+    assert won(day([(150.0, 1.0, 150.0)], [(150.0, 1.0, 150.0)]), 0, 1, live) == "cobra"      # 300 and 300
+    assert won(day([(250.0, 1.0, 250.0)], [(25.0, 1.0, 25.0)]), 0, 1, live) == "sin terminar"   # one day is 91 %
+    lost = [(-300.0, 300.0, 0.0), (-250.0, 250.0, 0.0)]                                               # -1,100 in a day
+    assert won(day(lost), 0, 1, live) == "pierde"
+    assert won(day([(-500.0, 500.0, 0.0), (-900.0, 900.0, 0.0)]), 0, 1, eod) == "sin terminar"  # paused at -1,000
+    five = [[(260.0, 1.0, 260.0)]] * 5
+    assert won(day(*five), 0, 1, eod) == "cobra" and won(day(*five[:4]), 0, 1, eod) == "sin terminar"
+    assert mj._passes(day(*[[(500.0, 1.0, 500.0)]] * 3), 0, 1, eod["eval"]) == 3
+    slow = [(1 + 10 * i, [(300.0, 1.0, 300.0)]) for i in range(5)]             # $600 every ten days
+    assert mj._passes(slow, 0, 1, eod["eval"]) == -1 and mj._passes(slow, 0, 1, free["eval"]) == 5
+    big = day([(1500.0, 1.0, 1500.0)], [(500.0, 1.0, 500.0)], [(800.0, 1.0, 800.0)])  # $3,000 in a day is too much of it
+    assert mj._passes(big, 0, 1, eod["eval"]) == 1 and mj._passes(big, 0, 1, free["eval"]) == 3
+    # 1 of the month and 2 of the month: two days of waiting
+    df = pd.DataFrame({"day": ["2026-01-05", "2026-01-06"] * 1, "pts": 150.0, "worst": 1.0, "best": 150.0})
+    got = mj.accounts(df, sizes=(1,))[-1]["sizes"][0]
+    assert got["paid"] == 1.0 and got["wait"] == 2 and got["passed"] is None
+
+
+def test_both_in_one_account(tmp_path):
+    df = _market(days=70, seed=7)
+    ready = trend.sessions(df)
+    row = {"approved": True, "minute": 640, "direction": "LONG", "pnl_pts": 31.25, "risk_pts": 20.0, "mfe_r": 2.0, "mae_r": -0.5}
+    _saved(tmp_path, [{**row, "date": str(d.date())} for d in df.index.normalize().unique()])
+    f = mj.fvg_run(tmp_path)[2]
+    assert (f["best"] == 40).all() and (f["worst"] == 11.25).all() and (f["pts"] == 30).all()
+    h = mj.by_hand(df, ready, f)
+    assert [a["who"] for a in h["accounts"]] == ["TENDENCIA con stop"] * 4 + ["FVG 15 VWAP"] * 4 + ["Los dos en la misma cuenta"] * 4
+    only = next(a for a in h["accounts"] if a["who"] == "FVG 15 VWAP" and "Instant" in a["name"])["sizes"]
+    assert only[0]["paid"] == 1.0 and only[0]["wait"] > only[-1]["wait"]        # +$60 a day with 1 MNQ

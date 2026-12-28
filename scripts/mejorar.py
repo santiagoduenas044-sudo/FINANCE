@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -133,12 +134,142 @@ def funded(df: pd.DataFrame, account: str = APEX) -> dict:
 
 
 # --------------------------------------------------------------------------- #
+# by hand: late orders, and the accounts it could be traded in
+# --------------------------------------------------------------------------- #
+HAND = Extra(stop=0.25)                 # Set up 30
+LATE = (0, 1, 5, 10, 15)                # minutes
+# floor: "dia" = the loss limit follows the best closing balance; "momento" = also the
+# best moment of an open trade. stops: where it stops rising. daily "fin" = the account is
+# lost, "pausa" = no more trades that day. pay: profit needed for a first payout.
+# eval: target, trailing limit (closing balance), daily loss, days to pass (None = no
+# deadline) and how much of the profit the best day may be.
+FUNDED = [
+    {"name": "Apex 25K EOD", "about": "Evaluación: +$1,500 en 30 días. Luego 5 días de $100 y dejar un colchón de $1,100.",
+     "eval": {"target": 1500.0, "limit": 1000.0, "daily": 500.0, "deadline": 30, "best": 1.0},
+     "floor": "dia", "limit": 1000.0, "stops": 100.0, "daily": 500.0, "end": "pausa",
+     "pay": 1600.0, "days": 5, "day_min": 100.0, "best": 0.50},
+    {"name": "Apex 50K EOD", "about": "Primero la evaluación: +$3,000 en 30 días. Luego 5 días de $250 y dejar un colchón de $2,100.",
+     "eval": {"target": 3000.0, "limit": 2000.0, "daily": 1000.0, "deadline": 30, "best": 1.0}, "floor": "dia", "limit": 2000.0, "stops": 100.0, "daily": 1000.0, "end": "pausa",
+     "pay": 2600.0, "days": 5, "day_min": 250.0, "best": 0.50},
+    {"name": "50K sin fecha límite", "about": "Como la de Topstep: +$3,000 sin fecha límite y ningún día más del 55 %. "
+     "Luego 5 días de $150 y $1,000 ganados, para retirar la mitad (esta última parte falta confirmarla).",
+     "eval": {"target": 3000.0, "limit": 2000.0, "daily": 1000.0, "deadline": None, "best": 0.55, "stops": 0.0},
+     "floor": "dia", "limit": 2000.0, "stops": 0.0, "daily": 1000.0, "end": "pausa",
+     "pay": 1000.0, "days": 5, "day_min": 150.0, "best": 1.0},
+    {"name": "Instantánea, límite en vivo", "about": "La de la captura: caída de $1,500 que sube con tu mejor momento; perder $1,000 en un día la cierra. Su primer retiro puede ser de solo $500: por eso llega más fácil.",
+     "eval": None, "floor": "momento", "limit": 1500.0, "stops": None, "daily": 1000.0, "end": "fin",
+     "pay": 500.0, "days": 2, "day_min": 0.01, "best": 0.55},
+]
+
+
+def payout(days: list, start: int, n: int, a: dict) -> tuple[str, int]:
+    """One funded account from day `start` until its first payout ("cobra") or
+    until it is lost ("pierde"), and which day that was. `days`: [(day, [(pts, worst, best)])]."""
+    usd, bal, top, floor = MNQ * n, 0.0, 0.0, -a["limit"]
+    good, biggest = 0, 0.0
+    cap = float("inf") if a["stops"] is None else a["stops"]
+    for k in range(start, len(days)):
+        trades = days[k][1]
+        today = 0.0
+        for pts, worst, best in trades:
+            if bal + today - worst * usd <= floor:
+                return "pierde", k
+            if a["end"] == "fin" and today - worst * usd <= -a["daily"]:
+                return "pierde", k
+            if a["floor"] == "momento":
+                top = max(top, bal + today + best * usd)
+                floor = min(max(floor, top - a["limit"]), cap)
+            today += pts * usd
+            if bal + today <= floor:                         # it gave back too much of its best moment
+                return "pierde", k
+            if today <= -a["daily"]:
+                break
+        bal += today
+        if a["floor"] == "dia":
+            top = max(top, bal)
+            floor = min(max(floor, top - a["limit"]), cap)
+        good += today >= a["day_min"]
+        biggest = max(biggest, today)
+        if bal >= a["pay"] and good >= a["days"] and biggest <= a["best"] * bal:
+            return "cobra", k
+    return "sin terminar", len(days)
+
+
+def _passes(days: list, start: int, n: int, acc: dict) -> int | None:
+    """The first day of the funded account if the evaluation passes; -1 if it
+    is lost or runs out of time; None if the data ends first."""
+    usd, first, bal, floor, biggest = MNQ * n, days[start][0], 0.0, -acc["limit"], 0.0
+    for k in range(start, len(days)):
+        if acc["deadline"] and days[k][0] - first >= acc["deadline"]:
+            return -1
+        today = 0.0
+        for pts, worst, _ in days[k][1]:
+            if bal + today - worst * usd <= floor:
+                return -1
+            today += pts * usd
+            if bal + today >= acc["target"] and max(biggest, today) <= acc["best"] * (bal + today):
+                return k + 1
+            if today <= -acc["daily"]:
+                break
+        bal += today
+        biggest = max(biggest, today)
+        floor = max(floor, min(bal - acc["limit"], acc.get("stops", float("inf"))))
+    return None
+
+
+def accounts(df: pd.DataFrame, sizes=(1, 2, 3, 5, 8)) -> list[dict]:
+    """For each account and size: of every 100 bought, how many reach a first
+    payout, and the usual calendar days from buying it to asking for it. One is
+    bought every third trading day."""
+    days = [(pd.Timestamp(d).toordinal(), list(zip(g["pts"], g["worst"], g["best"]))) for d, g in df.groupby("day", sort=True)]
+    out = []
+    for a in FUNDED:
+        rows = []
+        for n in sizes:
+            tries = paid = passed = 0
+            took = []
+            for s in range(0, len(days), 3):
+                k = s if a["eval"] is None else _passes(days, s, n, a["eval"])
+                if k is None:
+                    continue
+                got, z = ("pierde", k) if k < 0 else payout(days, k, n, a) if k < len(days) else ("sin terminar", k)
+                if got == "cobra":
+                    took.append(days[z][0] - days[s][0] + 1)
+                if got == "sin terminar":
+                    continue
+                tries, paid, passed = tries + 1, paid + (got == "cobra"), passed + (k >= 0)
+            rows.append({"mnq": n, "tries": tries, "paid": paid / tries if tries else 0.0,
+                         "wait": float(np.median(took)) if took else None,
+                         "passed": passed / tries if tries and a["eval"] else None})
+        out.append({"name": a["name"], "about": a["about"], "sizes": rows})
+    return out
+
+
+def by_hand(m1: pd.DataFrame, ready: list, fvg: pd.DataFrame | None = None) -> dict:
+    rows, hand = [], None
+    for late in LATE:
+        df = frame(trend.simulate(m1, extra=replace(HAND, late=late), ready=ready))
+        m = measure(df)
+        m.pop("by_month")
+        rows.append({"late": late, **m})
+        hand = df if late == 1 else hand
+    who = [("TENDENCIA con stop", "Set up 30", hand)]
+    if fvg is not None:
+        lo, hi = max(hand["day"].min(), fvg["day"].min()), min(hand["day"].max(), fvg["day"].max())
+        cut = lambda d: d[(d["day"] >= lo) & (d["day"] <= hi)]                # noqa: E731
+        who = [(n, a, cut(d)) for n, a, d in who] + [
+            ("FVG 15 VWAP", "Set up 10", cut(fvg)),
+            ("Los dos en la misma cuenta", "esos MNQ en cada uno", pd.concat([cut(hand), cut(fvg)]).sort_values("a"))]
+    return {"late": rows, "accounts": [{**c, "who": n, "note": a} for n, a, d in who for c in accounts(d)]}
+
+
+# --------------------------------------------------------------------------- #
 # 1. TENDENCIA with one change at a time
 # --------------------------------------------------------------------------- #
 def frame(trades: list) -> pd.DataFrame:
     df = pd.DataFrame([{"day": str(t.opened.date()), "a": t.opened, "z": t.closed, "side": t.side,
-                        "pts": t.points - COST, "worst": max(t.worst, 0.0) + COST} for t in trades],
-                      columns=["day", "a", "z", "side", "pts", "worst"])
+                        "pts": t.points - COST, "worst": max(t.worst, 0.0) + COST, "best": max(t.best, 0.0)} for t in trades],
+                      columns=["day", "a", "z", "side", "pts", "worst", "best"])
     df["usd"] = df["pts"] * MNQ * SIZE
     return df
 
@@ -155,9 +286,9 @@ def saved(mk, name: str, x: Extra, trades: list) -> tuple[dict, pd.DataFrame]:
     return run, rows
 
 
-def changes(m1: pd.DataFrame, say=print, runs: list | None = None) -> tuple[list[dict], dict]:
+def changes(m1: pd.DataFrame, say=print, runs: list | None = None, ready: list | None = None) -> tuple[list[dict], dict]:
     """`runs` receives (run, one row per trade) of each change."""
-    ready = trend.sessions(m1)
+    ready = trend.sessions(m1) if ready is None else ready
     if runs is not None:
         from strategy_lab import Market
         mk = Market(m1)
@@ -203,7 +334,12 @@ def fvg_run(folder: Path, setup: int = 10) -> tuple[str, dict, pd.DataFrame] | N
         df = df[df["approved"].astype(str) == "True"].dropna(subset=["date", "minute", "pnl_pts"])
         at = pd.to_datetime(df["date"]) + pd.to_timedelta(df["minute"], unit="m")
         out = pd.DataFrame({"day": df["date"].astype(str), "a": at, "side": np.where(df["direction"] == "LONG", 1, -1),
-                            "pts": df["pnl_pts"].astype(float) - COST}).sort_values("a")
+                            "pts": df["pnl_pts"].astype(float) - COST})
+        # the best and worst moment of each trade, when the backtest kept them
+        risk = lambda c: (df[c] * df["risk_pts"]).astype(float) if {c, "risk_pts"} <= set(df) else 0.0 * out["pts"]  # noqa: E731
+        out["best"] = np.maximum(np.maximum(risk("mfe_r").fillna(0.0), out["pts"]), 0.0)
+        out["worst"] = np.maximum(np.maximum(-risk("mae_r").fillna(0.0) + COST, -out["pts"]), 0.0)
+        out = out.sort_values("a")
         return rid, meta, out.reset_index(drop=True)
     return None
 
@@ -261,9 +397,17 @@ def main() -> int:
     m1 = load_1m("NQ", a.data, a.start, a.end)
     print(f"== TENDENCIA · NQ {m1.index[0].date()} → {m1.index[-1].date()} · {SIZE} MNQ, costos incluidos ==")
     runs: list = []
-    rows, frames = changes(m1, runs=runs if a.json_out else None)
-    print("\n== Mezclada con el FVG 15 VWAP (Set up 10) ==")
+    ready = trend.sessions(m1)
+    rows, frames = changes(m1, runs=runs if a.json_out else None, ready=ready)
     got = fvg_run(Path(a.runs_dir))
+    hand = by_hand(m1, ready, got[2] if got else None)
+    print("\n== A mano (Set up 30, stop 0.25 %) ==")
+    for r in hand["late"]:
+        print(f"  {r['late']:>2} min tarde   neto {r['net']:>+10,.0f}  peor caída {-r['dd']:>+9,.0f}  años {r['won']}/{len(r['years'])}")
+    for c in hand["accounts"]:
+        print(f"  {c['who']} en {c['name']}: llegan a un primer retiro " + " · ".join(
+            f"{x['mnq']} MNQ {x['paid']:.0%}" + (f" en {x['wait']:.0f} días" if x["wait"] else "") for x in c["sizes"]))
+    print("\n== Mezclada con el FVG 15 VWAP (Set up 10) ==")
     if got is None:
         m = {"error": 'Falta el backtest del Set up 10. Córrelo desde 2018 en "Nueva prueba" y repite esto.'}
     else:
@@ -279,7 +423,7 @@ def main() -> int:
     if a.json_out:
         res = {
             "start": str(m1.index[0].date()), "end": str(m1.index[-1].date()), "split": SPLIT, "account": APEX,
-            "luck": by_luck(ACCOUNTS[APEX]), "changes": rows, "mix": m}
+            "luck": by_luck(ACCOUNTS[APEX]), "changes": rows, "mix": m, "hand": hand}
         out = Path(a.json_out)
         folder = out.parent / "runs"
         folder.mkdir(parents=True, exist_ok=True)

@@ -133,6 +133,9 @@ class BotService:
             self.duplicates_skipped += 1
             return
 
+        if getattr(self.runtime, "delay", None) is not None and tf_bars.get("1m") is not None:
+            self.runtime.delay.see(tf_bars["1m"], self.runtime.now_fn())
+
         # Pass the already-polled bars so run_cycle does NOT poll again. We only
         # get here when a genuinely new closed candle exists, so the pipeline
         # runs at most once per candle per symbol.

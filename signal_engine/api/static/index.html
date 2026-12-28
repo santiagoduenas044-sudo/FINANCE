@@ -1048,6 +1048,7 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
     <div data-pane="bots:setups">
       <div class="newsbar" id="hub-news" hidden></div>
       <div class="card mb" id="hub-both" hidden></div>
+      <div class="card mb" id="hub-late" hidden></div>
       <div class="card" id="hub-sumcard" hidden><h3>Set ups <span class="r" id="hub-on"></span></h3>
         <p class="foot" style="padding:0 20px;margin:4px 0 10px">Todos en papel. Toca uno para ver su calendario; el interruptor lo prende o lo apaga.</p>
         <ul class="bl" id="hub-table"></ul></div></div>
@@ -1906,7 +1907,19 @@ const ICO = { trade: "●", watch: "◎", read: "·", decision: "↳", alert: "!
 const usd0 = v => v == null || !isFinite(v) ? "—" : `${v < 0 ? "−" : "+"}$${Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 const ago = iso => { const d = okDate(iso); if (!d) return "—"; const s = Math.max(0, (Date.now() - d) / 1000);
   return s < 90 ? `hace ${Math.round(s)} s` : s < 5400 ? `hace ${Math.round(s / 60)} min` : `hace ${(s / 3600).toFixed(1)} h`; };
+async function lateLoad() {
+  let r; try { r = (await api("/api/retraso")).result; } catch { return; }
+  const box = $("hub-late"); box.hidden = !r; if (!r) return;
+  const t = s => s == null ? "—" : s < 90 ? `${Math.round(s)} s` : `${num(s / 60, 1)} min`, A = r.alerts.filter(a => a.cost != null).slice(0, 5);
+  box.innerHTML = `<h3>Retraso de los avisos <span class="r">${r.days.length === 1 ? "1 día medido" : r.days.length + " días medidos"}</span></h3><div class="body">
+    <p class="foot" style="margin-top:0">Para poner las órdenes a mano: cuánto tardan los precios en llegarle al bot y cuánto cambió el precio 1 minuto después de cada aviso.</p>
+    <dl class="cofacts"><div><dt>Lo normal</dt><dd>${t(r.typical)}</dd></div><div><dt>Los peores</dt><dd>${t(r.bad)}</dd></div>
+      <div><dt>Avisos medidos</dt><dd>${r.known}</dd></div><div><dt>Cambio promedio</dt><dd>${r.cost == null ? "—" : `${num(Math.abs(r.cost), 1)} pts ${r.cost > 0 ? "peor" : "mejor"}`}</dd></div></dl>
+    ${A.length ? `<p class="foot">${A.map(a => `Set up ${a.setup} · ${a.kind === "open" ? "entrada" : "salida"}: aviso ${num(a.price, 2)}, a mano ${num(a.then, 2)} (${num(Math.abs(a.cost), 1)} pts ${a.cost > 0 ? "peor" : "mejor"})`).join("<br>")}</p>`
+      : `<p class="foot">${r.n ? "Todavía no hay avisos para comparar." : "Empieza a medir cuando abre el mercado, a las 9:30 de Nueva York."}</p>`}</div>`;
+}
 function renderBots() {
+  if (!S.lateAt || Date.now() - S.lateAt > 30000) { S.lateAt = Date.now(); lateLoad(); }
   const d = S.bots;
   if (d === undefined) {              // first visit: load now instead of waiting for the next poll
     $("hub-bots").innerHTML = `<div class="card"><div class="empty">Cargando los bots…</div></div>`;
@@ -2886,12 +2899,19 @@ function mjPaint(r) {
     head = (first, extra) => `<thead><tr><th>${first}</th><th ${R}>Ganancia</th><th ${R}>Peor caída</th><th ${R}>Años ganados</th>${extra}</tr></thead>`,
     row = (x, extra) => `<tr><td class="nm" style="color:var(--ink-1);white-space:normal;min-width:128px">${esc(x.name)}<small class="hide-s" style="color:var(--ink-3)"> · ${esc(x.about)}</small><div style="margin-top:4px">${badge(x.verdict)}</div></td><td class="num ${cls(x.net)}" ${R}>${usd0(x.net)}</td><td class="num" ${R}>${usd0(-x.dd)}</td><td class="num" ${R}>${x.won} de ${Object.keys(x.years).length}</td>${extra(x)}</tr>`,
     years = rows => { const ys = Object.keys(rows[0].years).sort(); return hrTable(rows.map(x => ({ name: x.name, v: Object.fromEntries(ys.filter(y => x.years[y] != null).map(y => [y, [x.years[y], null]])) })), ys, "Año por año"); };
+  const H = r.hand, hand = !H ? "" : `<div class="panel mb"><div class="ph"><h2>Poniendo tú las órdenes</h2><div class="gap"></div><span class="foot" style="margin:0">Set up 30 · 5 MNQ</span></div>
+      <p class="foot" style="padding:0 18px;margin:14px 0">Cuánto queda si entras y sales tarde. El stop ya está puesto en la cuenta, así que ese no se retrasa.</p>
+      <div class="pb tight scroll" style="max-height:none"><table><thead><tr><th>Tu orden</th><th ${R}>Ganancia</th><th ${R}>Peor caída</th><th ${R}>Años ganados</th></tr></thead><tbody>${H.late.map(x => `<tr><td style="color:var(--ink-1)">${x.late ? x.late + " min tarde" : "Al instante"}</td><td class="num ${cls(x.net)}" ${R}>${usd0(x.net)}</td><td class="num" ${R}>${usd0(-x.dd)}</td><td class="num" ${R}>${x.won} de ${Object.keys(x.years).length}</td></tr>`).join("")}</tbody></table></div>
+      <p class="foot" style="padding:0 18px;margin:18px 0 14px"><b>De cada 100 cuentas, cuántas llegan a un primer retiro</b>, y en cuántos días desde que la compras. TENDENCIA va con órdenes 1 minuto después del aviso.</p>
+      <div class="pb tight scroll" style="max-height:none"><table><thead><tr><th>Cuenta</th>${H.accounts[0].sizes.map(z => `<th ${R}>${z.mnq} MNQ</th>`).join("")}</tr></thead><tbody>${H.accounts.map(a => `<tr><td class="nm" style="color:var(--ink-1);white-space:normal;min-width:128px">${esc(a.who)}<small style="display:block;color:var(--ink-3)">${esc(a.name)}</small></td>${a.sizes.map(z => `<td class="num" ${R}><b>${Math.round(100 * z.paid)}</b><small style="display:block">${z.wait ? Math.round(z.wait) + " días" : "—"}</small>${z.passed == null ? "" : `<small style="display:block;color:var(--ink-3)">pasan ${Math.round(100 * z.passed)}</small>`}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+      <p class="foot" style="padding:0 18px">${Object.entries(Object.fromEntries(H.accounts.map(a => [a.name, a.about]))).map(([n, t]) => `<b>${esc(n)}:</b> ${esc(t)}`).join("<br>")}</p>
+      <p class="foot" style="padding:0 18px 16px">Los días son los normales, y solo de las cuentas que llegan. Las reglas salen de tu captura y de páginas de Apex y Topstep que no siempre coinciden: confírmalas antes de pagar. No todas piden lo mismo para el primer retiro. En la realidad llegan menos.</p></div>`;
   const good = r.changes.filter(x => x.verdict === "mejora"), ap = r.changes.reduce((a, b) => b.apex.pass > a.apex.pass ? b : a), mix = (m.rows || []).slice(2).filter(x => x.verdict === "mejora");
   box.innerHTML = `<div class="panel mb"><div class="ph"><h2>En resumen</h2><div class="gap"></div><span class="foot" style="margin:0">${esc(r.start)} → ${esc(r.end)}</span></div><div class="pb">
       <p style="margin:0 0 10px"><b>Mejoras:</b> ${good.length ? `${good.map(x => esc(x.name)).join(", ")} mejora${good.length > 1 ? "n" : ""} en las dos mitades, y es difícil que sea suerte.` : "ningún cambio mejora con claridad. Mejor dejarla como está."}</p>
       <p style="margin:0 0 10px"><b>Cuenta Apex de ${esc(r.account)}:</b> la que más pasa es "${esc(ap.name)}" con ${ap.apex.mnq} MNQ: ${pct(ap.apex.pass, 0)} de los intentos. Al azar pasaría cerca de ${pct(r.luck, 0)}.</p>
       <p style="margin:0"><b>Mezcla:</b> ${m.error ? esc(m.error) : mix.length ? `${mix.map(x => esc(x.name)).join(", ")} da${mix.length > 1 ? "n" : ""} un camino más parejo que TENDENCIA sola.` : "ninguna mezcla le gana con claridad a TENDENCIA sola."}</p></div></div>
-    <div class="panel mb"><div class="ph"><h2>TENDENCIA con un cambio a la vez</h2><div class="gap"></div><span class="foot" style="margin:0">5 MNQ</span></div><div class="pb tight scroll" style="max-height:none"><table>${head("Cambio", `<th ${R}>Peor trade</th><th ${R}>Pasa Apex</th>`)}<tbody>${r.changes.map(x => row(x, y => `<td class="num" ${R}>${usd0(y.worst)}</td><td class="num" ${R}>${pct(y.apex.pass, 0)}<small style="display:block;color:var(--ink-3)">${y.apex.mnq} MNQ</small></td>`)).join("")}</tbody></table></div>
+    ${hand}<div class="panel mb"><div class="ph"><h2>TENDENCIA con un cambio a la vez</h2><div class="gap"></div><span class="foot" style="margin:0">5 MNQ</span></div><div class="pb tight scroll" style="max-height:none"><table>${head("Cambio", `<th ${R}>Peor trade</th><th ${R}>Pasa Apex</th>`)}<tbody>${r.changes.map(x => row(x, y => `<td class="num" ${R}>${usd0(y.worst)}</td><td class="num" ${R}>${pct(y.apex.pass, 0)}<small style="display:block;color:var(--ink-3)">${y.apex.mnq} MNQ</small></td>`)).join("")}</tbody></table></div>
       <p class="foot" style="padding:0 18px 16px"><b>Pasa Apex:</b> comprando una evaluación de ${esc(r.account)} cada día, con el tamaño que más pasa y mirando también el peor momento de cada trade. Son ${r.changes.length - 1} cambios: alguno puede verse bien por suerte.</p>
       <div class="pb tight scroll" style="max-height:none">${years(r.changes)}</div></div>` + (m.error ? "" : `
     <div class="panel mb"><div class="ph"><h2>TENDENCIA y FVG 15 juntos</h2><div class="gap"></div><span class="foot" style="margin:0">${esc(m.start)} → ${esc(m.end)}</span></div><div class="pb tight scroll" style="max-height:none"><table>${head("Mezcla", `<th ${R}>Meses en verde</th>`)}<tbody>${m.rows.map(x => row(x, y => `<td class="num" ${R}>${pct(y.months, 0)}</td>`)).join("")}</tbody></table></div>

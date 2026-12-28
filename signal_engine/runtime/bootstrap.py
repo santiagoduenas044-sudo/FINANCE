@@ -221,6 +221,9 @@ def build_runtime(
     if data_dir is None:
         from ..output.inspiration import DailyNotes
         runtime.daily_notes = DailyNotes(DEFAULT_PAPER_DIR.parent / "inspiration.json")
+    if data_dir is None and ghost is not None:
+        from .retraso import DelayLog
+        runtime.delay = DelayLog(DEFAULT_PAPER_DIR.parent / "retraso.json")
     # swing alerts in stocks (BOT_SWING=off disables)
     if data_dir is None:
         from ..swing import SwingBot, enabled

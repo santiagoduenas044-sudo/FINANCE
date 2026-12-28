@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import re
+import textwrap
 from datetime import datetime
 from pathlib import Path
 
@@ -319,6 +320,57 @@ def _improve(fig, r):
           sorted({k for x in m["rows"] for k in x["years"]}), step=0.022, size=7)
 
 
+def _by_hand(fig, r):
+    """Orders placed by hand: what being late costs, and the accounts."""
+    h = r["hand"]
+    _head(fig, "Poniendo tú las órdenes", "Set up 30 (TENDENCIA con stop de 0.25 %) · en dólares, con comisiones y deslizamiento")
+    y = 0.885
+    _section(fig, y, "Si entras y sales tarde", "5 MNQ. El stop ya está puesto en la cuenta, así que ese no se retrasa.")
+    y -= 0.04
+    for x, t in ((0.50, "Ganancia"), (0.64, "Peor caída"), (0.76, "Años en +"), (R, "De la original")):
+        fig.text(x, y, t, fontsize=7.5, color=INK3, ha="right")
+    _rule(fig, y - 0.008, color=INK3)
+    y -= 0.008
+    base = h["late"][0]["net"] or 1.0
+    for x in h["late"]:
+        y -= 0.026
+        fig.text(L, y + 0.009, "Al instante" if not x["late"] else f"{x['late']} min tarde", fontsize=9, weight="bold", color=INK)
+        for at, t, c in ((0.50, _usd(x["net"]), _col(x["net"])), (0.64, _usd(-x["dd"]), INK2),
+                         (0.76, f"{x['won']} de {len(x['years'])}", INK2), (R, f"{x['net'] / base:.0%}" if base > 0 else "—", INK2)):
+            fig.text(at, y + 0.009, t, fontsize=8.5, color=c, ha="right")
+        _rule(fig, y)
+    y -= 0.036
+    _section(fig, y, "De cada 100 cuentas, cuántas llegan a un primer retiro, y en cuántos días",
+             "TENDENCIA, con órdenes puestas 1 minuto después del aviso. Los días son los normales, desde que la compras, y solo de las que llegan.")
+    y -= 0.04
+    sizes = [x["mnq"] for x in h["accounts"][0]["sizes"]]
+    xs = np.linspace(0.62, R, len(sizes))
+    for x, n in zip(xs, sizes):
+        fig.text(x, y, f"{n} MNQ", fontsize=7.5, color=INK3, ha="right")
+    _rule(fig, y - 0.008, color=INK3)
+    y -= 0.008
+    for a in h["accounts"]:
+        y -= 0.0365
+        fig.text(L, y + 0.0235, a["who"], fontsize=9, weight="bold", color=INK)
+        fig.text(L, y + 0.0125, f"{a['name']} · {a['note']}", fontsize=7, color=INK3)
+        for x, z in zip(xs, a["sizes"]):
+            fig.text(x, y + 0.0235, f"{100 * z['paid']:.0f}", fontsize=10, color=INK, ha="right", weight="bold")
+            fig.text(x, y + 0.0132, f"{z['wait']:.0f} días" if z["wait"] else "—", fontsize=7, color=INK2, ha="right")
+            if z["passed"] is not None:
+                fig.text(x, y + 0.0045, f"pasan {100 * z['passed']:.0f}", fontsize=6.3, color=INK3, ha="right")
+        _rule(fig, y)
+    y -= 0.02
+    for a in {a["name"]: a["about"] for a in h["accounts"]}.items():
+        for part in textwrap.wrap(f"{a[0]}: {a[1]}", 128):
+            fig.text(L, y, part, fontsize=7, color=INK3)
+            y -= 0.011
+    for s in ("Las reglas salen de la captura y de páginas de Apex y Topstep que no siempre coinciden: confírmalas antes de pagar.",
+              "No todas piden lo mismo para el primer retiro: compáralas sabiendo que la instantánea paga desde $500.",
+              "No cuenta lo que cobra la empresa ni los requisitos que la captura no explica. En la realidad llegan menos."):
+        fig.text(L, y, s, fontsize=7, color=INK3)
+        y -= 0.011
+
+
 def _years(fig, S):
     _head(fig, "Año por año", "Ganancia de cada set up en cada año, en dólares · más color = más ganó o perdió")
     years = sorted({y for s in S for y in s["by_year"].index})
@@ -545,7 +597,7 @@ def build_backtest_pdf(runs: list[dict], now=None) -> bytes:
     made = f"generado el {_ny(now or datetime.now().astimezone()):%d-%m-%Y %H:%M} ET"
     many = len(S) > 1
     cover = next((r["mejorar"] for r in runs if r.get("mejorar")), None)
-    pages = ([(_improve, cover)] if cover else []) + ([(_compare, S), (_years, S)] if many else [])
+    pages = ([(_improve, cover)] if cover else []) + ([(_by_hand, cover)] if cover and cover.get("hand") else []) + ([(_compare, S), (_years, S)] if many else [])
     if many:
         pages.append((_cut, (S, ("hora",), *NOTES["hora"])))
         if any("dia" in s["cuts"] for s in S):
