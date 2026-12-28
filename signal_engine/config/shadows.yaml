@@ -34,13 +34,6 @@
 # the bots' own strategies that are retired (e.g. [orbit] = APERTURA, Set up 2)
 retired: [orbit]                 # 26-oct: APERTURA (Set up 2) perdía
 
-# two set ups followed as one: one Discord channel and one added record
-# (runtime/juntos.py). Each one keeps its own rules and record.
-juntos:
-  name: "TENDENCIA + FVG 15"
-  setups: [10, 30]
-  since: "2026-12-28"
-
 # every dashboard switch goes back to the defaults below once per new date
 switches_reset: "2026-10-19"
 

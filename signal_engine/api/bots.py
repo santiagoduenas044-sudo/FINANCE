@@ -411,21 +411,11 @@ def overview(runtime, orbit_dir: Path | None = None, now=None, commit: dict | No
         except Exception as exc:  # noqa: BLE001 - one bad bot never hides the others
             log.exception("bot hub: %s card failed", name)
             bots.append(_broken(name, color, exc))
-    # every set up is measured alone; the only added record is the pair in `juntos`
+    # no "together" total: every set up is a different strategy, measured alone
     return _clean({"now": now.isoformat(), "commit": commit or {}, "bots": bots,
-                   "setups": setup_rows(bots), "together": _together(runtime, now, shadows_dir),
+                   "setups": setup_rows(bots),
                    "strategies": strategy_cards(bots, lab_dir),
                    "news": news_today(getattr(runtime, "news", None), now)})
-
-
-def _together(runtime, now, shadows_dir) -> dict | None:
-    from ..runtime.juntos import card
-    try:
-        position, pv = next(iter((runtime._point_values("NQ") or {}).items()))
-        return card(runtime, pv, commission_per_trade(position), position, now.date(), shadows_dir)
-    except Exception as exc:  # noqa: BLE001 - never hides the rest of the page
-        log.warning("bot hub: together failed (%s)", type(exc).__name__)
-        return None
 
 
 def _orbit_retired() -> bool:

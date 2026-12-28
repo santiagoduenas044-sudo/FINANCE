@@ -355,12 +355,6 @@ class BotRuntime:
         pv = rt._point_values(trade.instrument) or self._point_values(trade.instrument)
         closed = getattr(getattr(rt, "paper_tracker", None), "closed_trades", None)
         title, text, color = alert_note(spec.label, kind, trade, pv, closed)
-        if pv and kind in ("open", "close"):
-            from ..output.record import commission_per_trade
-            from .juntos import line
-            position, per_pt = next(iter(pv.items()))
-            both = line(self, spec.setup, per_pt, commission_per_trade(position))
-            text += f"\n_{both}_" if both else ""
         if getattr(self, "delay", None) is not None and kind in ("open", "close"):
             late = self.delay.alert(spec.setup, spec.label, kind, trade, self.now_fn())
             if late is not None and spec.kind == "tendencia":

@@ -1047,7 +1047,6 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
     <div class="subt" data-g="bots"><button type="button" data-p="setups">Set ups</button><button type="button" data-p="swing">Acciones</button><button type="button" data-p="versions">Bots y versiones</button><button type="button" data-p="strats">Estrategias</button></div>
     <div data-pane="bots:setups">
       <div class="newsbar" id="hub-news" hidden></div>
-      <div class="card mb" id="hub-both" hidden></div>
       <div class="card mb" id="hub-late" hidden></div>
       <div class="card" id="hub-sumcard" hidden><h3>Set ups <span class="r" id="hub-on"></span></h3>
         <p class="foot" style="padding:0 20px;margin:4px 0 10px">Todos en papel. Toca uno para ver su calendario; el interruptor lo prende o lo apaga.</p>
@@ -1929,13 +1928,6 @@ function renderBots() {
   if (!d) { $("hub-bots").innerHTML = `<div class="card"><div class="empty">No pude leer el estado de los bots.${
     S.botsErr ? `<br><span class="mono" style="font-size:12px">${esc(S.botsErr)}</span>` : ""}</div></div>`; return; }
   $("hub-sumcard").hidden = false;
-  const J = d.together, jb = $("hub-both");
-  jb.hidden = !J;
-  if (J) jb.innerHTML = `<h3>${esc(J.name)} <span class="r">juntos · ${esc(J.position)} cada uno</span></h3><div class="body">
-    <p class="foot" style="margin-top:0">Los Set ups ${J.setups.join(" y ")} sumados, en papel y con comisiones. Cuenta desde el ${esc(J.since.split("-").reverse().join("-"))}.</p>
-    <dl class="cofacts"><div><dt>Total</dt><dd class="${cls(J.usd)}">${J.n ? usd0(J.usd) : "$0"}</dd></div><div><dt>Hoy</dt><dd class="${cls(J.today)}">${J.today ? usd0(J.today) : "$0"}</dd></div>
-      <div><dt>Trades · acierto</dt><dd>${J.n}${J.n ? ` · ${Math.round(J.won / J.n * 100)}%` : ""}</dd></div><div><dt>Peor caída</dt><dd>${J.dd ? usd0(-J.dd) : "$0"}</dd></div></dl>
-    <p class="foot">${J.each.map(e => `Set up ${e.setup}: <b class="${cls(e.usd)}">${e.n ? usd0(e.usd) : "sin trades"}</b>`).join(" · ")}</p></div>`;
   const byBot = Object.fromEntries(d.bots.map(b => [b.name, b]));
   const about = Object.fromEntries(d.bots.flatMap(b => (b.variants || []).map(v => [`${b.name}:${v.id}`, v.about])));
   const amt = (rec, open) => (rec?.n ? `<b class="${cls(rec.net_usd)}">${usd0(rec.net_usd)}</b><small>${rec.n} ${rec.n === 1 ? "trade" : "trades"}</small>`

@@ -370,7 +370,7 @@ def mix(tr: pd.DataFrame, fvg: pd.DataFrame, stop: pd.DataFrame | None = None) -
             ("Mezcla 2 y 3", "2 MNQ en TENDENCIA y 3 en FVG 15", both(2, 3)),
             ("Mezcla 3 y 2, de acuerdo", "Igual, pero el FVG 15 no entra contra TENDENCIA", both(3, 2, fvg[held >= 0])),
             ("Los dos completos", "5 y 5: el doble de contratos y de riesgo", both(5, 5))]
-    if stop is not None:                         # Set ups 10 and 30: the pair in one Discord channel
+    if stop is not None:                         # Set ups 10 and 30
         rows.append(("Los dos, con stop 0.25 %", "5 y 5: los Set ups 10 y 30",
                      both(5, 5, t=stop[(stop["day"] >= lo) & (stop["day"] <= hi)])))
     d = pd.DataFrame({"t": tr.groupby("day")["pts"].sum(), "f": fvg.groupby("day")["pts"].sum()})
