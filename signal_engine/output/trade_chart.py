@@ -84,6 +84,10 @@ def render_trade_png(bars: pd.DataFrame, trade: dict, *, title: str = "",
         ax.text(x0 + 0.5, entry, f" Entrada {entry:,.2f}", color="#b2b5be", fontsize=7.5, va="bottom", zorder=4)
         ax.text(x0 + 0.5, line, f" Línea de salida al entrar {line:,.2f}", color="#f5a623", fontsize=7.5, va="top", zorder=4)
         lo, hi = min(lo, line), max(hi, line)
+        if not ctx.get("no_stop") and stop is not None:
+            ax.hlines(stop, x0, x1, color=_RISK, linewidth=1.0, zorder=3)
+            ax.text(x0 + 0.5, stop, f" Stop {stop:,.2f}", color=_RISK, fontsize=7.5, va="top", zorder=4)
+            lo, hi = min(lo, stop), max(hi, stop)
 
     # --- candles --------------------------------------------------------- #
     for x, (_, b) in enumerate(bars.iterrows()):

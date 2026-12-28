@@ -133,3 +133,37 @@ def test_from_the_dashboard(tmp_path):
     c = TestClient(create_app(None, backtests=BacktestManager(tmp_path)))
     assert c.get("/api/mejorar/result").json()["result"] is None
     assert "Databento" in c.post("/api/mejorar/run").json()["detail"]
+    # a result from before the PDF
+    (tmp_path / "data_store" / "mejorar").mkdir(parents=True)
+    (tmp_path / "data_store" / "mejorar" / "20260101-000000.json").write_text("{}")
+    assert "Repite" in c.get("/api/mejorar/pdf/status").json()["detail"] and c.get("/api/mejorar/pdf").status_code == 409
+
+
+def test_its_pdf(tmp_path, monkeypatch):
+    import subprocess
+    import time
+    df = _market(days=70, seed=7)
+    monkeypatch.setattr(mj, "CHANGES", mj.CHANGES[:3])
+    import strategy_lab
+    monkeypatch.setattr(strategy_lab, "load_1m", lambda *a: df)
+    out = tmp_path / "data_store" / "mejorar" / "20260101-000000.json"
+    out.parent.mkdir(parents=True)
+    monkeypatch.setattr(sys, "argv", ["mejorar.py", "--runs-dir", str(tmp_path / "nada"), "--json-out", str(out)])
+    assert mj.main() == 0
+    res = json.loads(out.read_text())
+    run = json.loads((out.parent / "runs" / f"{res['pdf'][1]}.json").read_text())
+    assert run["total"]["n"] == res["changes"][1]["n"] and run["total"]["pts"] * 10 == pytest.approx(res["changes"][1]["net"])
+    c = TestClient(create_app(None, backtests=BacktestManager(tmp_path)))
+    for _ in range(60):
+        st = c.get("/api/mejorar/pdf/status").json()
+        if st["state"] != "working":
+            break
+        time.sleep(0.5)
+    assert st["state"] == "ready", st
+    f = tmp_path / "x.pdf"
+    f.write_bytes(c.get("/api/mejorar/pdf").content)
+    try:
+        text = subprocess.run(["pdftotext", "-layout", str(f), "-"], capture_output=True, text=True).stdout
+    except FileNotFoundError:
+        pytest.skip("pdftotext")
+    assert "Mejorar TENDENCIA" in text and "Stop 0.25 %" in text and "Falta el backtest" in text

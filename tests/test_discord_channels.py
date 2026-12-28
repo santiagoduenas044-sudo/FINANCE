@@ -53,7 +53,7 @@ def store(tmp_path, monkeypatch):
 def test_the_bot_makes_one_channel_per_set_up_that_is_on(store):
     api = FakeDiscord()
     r = dch.create_channels(api=api, path=store)
-    on = [s for s in [*dch.setups(), dch.stocks()] if s["on"]]
+    on = [s for s in dch._channels() if s["on"] and not s.get("shared")]
     assert r["total"] == len(on) and len(r["made"]) == len(on)
     names = [c["name"] for c in api.channels if c["type"] == 0]
     assert "set-up-1-fvg-15" in names and "set-up-5-fvg-15-calma" in names
@@ -65,6 +65,23 @@ def test_the_bot_makes_one_channel_per_set_up_that_is_on(store):
     before = len(api.channels)
     assert dch.create_channels(api=api, path=store)["made"] == []
     assert len(api.channels) == before
+
+
+def test_two_set_ups_share_a_channel(store):
+    api = FakeDiscord()
+    # Set up 10 already had its own, with its old messages
+    api.channels = [{"id": "1", "type": 4, "name": dch.CATEGORY}, {"id": "2", "type": 0, "name": "set-up-10-fvg-15-vwap", "parent_id": "1"}]
+    store.write_text(json.dumps({"setups": {"10": {"channel": "2", "name": "set-up-10-fvg-15-vwap", "webhook": "https://ten"}}}))
+    assert dch.webhook_for(10, store) == "https://ten" and dch.webhook_for(30, store) is None
+    r = dch.create_channels(api=api, path=store)
+    names = [c["name"] for c in api.channels]
+    assert "TENDENCIA + FVG 15" in r["made"] and "tendencia-fvg-15" in names and not r["deleted"]
+    assert "set-up-10-fvg-15-vwap" in names and not any(n.startswith("set-up-30") for n in names)
+    dch._cache.update({"mtime": None, "data": {}})
+    both = dch.webhook_for("juntos", store)
+    assert both and dch.webhook_for(10, store) == dch.webhook_for(30, store) == both != dch.webhook_for(29, store)
+    rows = {x["n"]: x["channel"] for x in dch.status(store)["rows"]}
+    assert rows[10] == rows[30] == rows["juntos"] == "tendencia-fvg-15" and rows[29] == "set-up-29-tendencia"
 
 
 def test_messages_go_to_their_set_up(store):

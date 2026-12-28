@@ -29,7 +29,7 @@ def _five(df):
     return df.resample("5min").agg({"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}).dropna()
 
 
-def _bot(tmp_path, df, clock):
+def _bot(tmp_path, df, clock, SPEC=SPEC):
     """The set up as the live bot builds it, with Yahoo's month replaced by df."""
     rt = build_ghost_shadow(SPEC, ContractRegistry.load(), base=tmp_path)
     assert isinstance(rt, live.TrendRuntime)
@@ -37,7 +37,7 @@ def _bot(tmp_path, df, clock):
     return rt
 
 
-def _feed(rt, df, stop, heard, clock, step=1):
+def _feed(rt, df, stop, heard, clock, step=1, SPEC=SPEC):
     ends = (df.index + ONE).tz_localize("America/New_York")
     n = int(df.index.searchsorted(stop))
     i = n
@@ -70,6 +70,31 @@ def test_live_makes_the_backtests_trades(tmp_path, seed):
     # restarting reads the same record: no fixed stop, so no loss is "impossible"
     again = PaperTradeTracker(store_dir=tmp_path / "ghost" / SPEC.id / "paper")
     assert len(again.closed_trades) == len(got)
+
+
+@pytest.mark.parametrize("seed", [2, 5, 7])
+def test_set_up_30_is_set_up_29_with_its_stop(tmp_path, seed):
+    spec = next(s for s in load_specs("ghost") if s.setup == 30)
+    assert spec.vs == 29 and spec.settings == {"stop": 0.25}
+    df = _real_days(32, seed)
+    start = df.index.normalize().unique()[20]
+    want = [t for t in trend.simulate(df, extra=trend.Extra(stop=0.1)) if t.opened >= start]
+    clock = {"now": start}
+    rt = _bot(tmp_path, df, clock, spec)
+    assert rt.stop_pct == 0.25
+    rt.stop_pct = 0.1                                             # tighter, so more of them go
+    _feed(rt, df, start, [], clock, SPEC=spec)
+    got = rt.paper_tracker.closed_trades
+    assert len(got) == len(want) and sum(t.why == "stop" for t in want) >= 1
+    for g, w in zip(got, want):
+        # a stop shows the minute it closed, one after the backtest's (the minute it opened)
+        z = w.closed + (ONE if w.why == "stop" else 0 * ONE)
+        assert (g.opened_at.tz_localize(None), g.closed_at.tz_localize(None)) == (w.opened, z)
+        assert g.pnl_points == pytest.approx(w.points - 0.5) and (g.exit_reason.value == "STOP") == (w.why == "stop")
+    t = next(t for t in got if t.exit_reason.value == "STOP")
+    text = alert_note(spec.label, "open", t, {"5 MNQ": 10.0}, [])[1]
+    assert "1. Stop fijo" in text and "4. Sin objetivo" in text and "No tiene stop" not in text
+    assert "🛑 Stop" in alert_note(spec.label, "close", t, {"5 MNQ": 10.0}, [t])[1]
 
 
 def test_a_late_bar_enters_nothing_but_always_exits(tmp_path):

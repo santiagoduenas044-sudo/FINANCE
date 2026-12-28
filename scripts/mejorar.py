@@ -143,21 +143,40 @@ def frame(trades: list) -> pd.DataFrame:
     return df
 
 
-def changes(m1: pd.DataFrame, say=print) -> tuple[list[dict], pd.DataFrame]:
+def saved(mk, name: str, x: Extra, trades: list) -> tuple[dict, pd.DataFrame]:
+    """One change saved like a set up's backtest, so its PDF is the same."""
+    from strategy_lab import as_run
+    at = lambda t: int(np.searchsorted(mk.t, np.datetime64(t)))              # noqa: E731
+    why = {"vuelve": "VUELVE", "cierre": "EOD", "stop": "STOP"}
+    risk = lambda t: t.entry * x.stop / 100 if x.stop else max(0.25, abs(t.entry - t.line))  # noqa: E731
+    run, rows = as_run(mk, name, name, [(at(t.opened), at(t.closed), t.side > 0, t.entry, t.exit, risk(t), None, why[t.why])
+                                        for t in trades], MNQ * SIZE, f"{SIZE} MNQ")
+    run["meta"]["strategy"] = f"TENDENCIA · {name}"
+    return run, rows
+
+
+def changes(m1: pd.DataFrame, say=print, runs: list | None = None) -> tuple[list[dict], dict]:
+    """`runs` receives (run, one row per trade) of each change."""
     ready = trend.sessions(m1)
-    rows, base = [], None
+    if runs is not None:
+        from strategy_lab import Market
+        mk = Market(m1)
+    rows, frames = [], {}
     for name, about, x in CHANGES:
-        df = frame(trend.simulate(m1, extra=x, ready=ready))
+        trades = trend.simulate(m1, extra=x, ready=ready)
+        df = frame(trades)
         if df.empty:
             raise SystemExit("No hay suficientes días de datos para TENDENCIA.")
         r = {"name": name, "about": about, **measure(df), "apex": funded(df)}
-        base = df if base is None else base
+        frames[name] = df
         r["verdict"] = "base" if not rows else verdict(rows[0], r)
         rows.append(r)
+        if runs is not None:
+            runs.append(saved(mk, name, x, trades))
         say(f"  {name:<18} {r['n']:>5} trades  neto {r['net']:>+10,.0f}  peor caída {-r['dd']:>+9,.0f}  "
             f"años {r['won']}/{len(r['years'])}  Apex {APEX}: pasan {r['apex']['pass']:.0%} con {r['apex']['mnq']} MNQ  "
             f"{r['verdict']}", flush=True)
-    return rows, base
+    return rows, frames
 
 
 # --------------------------------------------------------------------------- #
@@ -199,15 +218,15 @@ def with_trend(fvg: pd.DataFrame, tr: pd.DataFrame) -> np.ndarray:
     return held * fvg["side"].to_numpy()
 
 
-def mix(tr: pd.DataFrame, fvg: pd.DataFrame) -> dict:
+def mix(tr: pd.DataFrame, fvg: pd.DataFrame, stop: pd.DataFrame | None = None) -> dict:
     lo, hi = max(tr["day"].min(), fvg["day"].min()), min(tr["day"].max(), fvg["day"].max())
     tr, fvg = (d[(d["day"] >= lo) & (d["day"] <= hi)].reset_index(drop=True) for d in (tr, fvg))
     if len(tr) < 30 or len(fvg) < 30:
         return {"error": "Las dos pruebas casi no comparten fechas."}
     held = with_trend(fvg, tr)
 
-    def both(a: int, b: int, f=fvg) -> dict:
-        x = pd.concat([d.assign(usd=d["pts"] * MNQ * n) for d, n in ((tr, a), (f, b)) if n])
+    def both(a: int, b: int, f=fvg, t=tr) -> dict:
+        x = pd.concat([d.assign(usd=d["pts"] * MNQ * n) for d, n in ((t, a), (f, b)) if n])
         # one line per day: the two run at once, so only the day's sum is comparable
         return measure(x.groupby("day", sort=True)["usd"].sum().reset_index())
     rows = [("Solo TENDENCIA", "5 MNQ", both(5, 0)), ("Solo FVG 15", "5 MNQ", both(0, 5)),
@@ -215,6 +234,9 @@ def mix(tr: pd.DataFrame, fvg: pd.DataFrame) -> dict:
             ("Mezcla 2 y 3", "2 MNQ en TENDENCIA y 3 en FVG 15", both(2, 3)),
             ("Mezcla 3 y 2, de acuerdo", "Igual, pero el FVG 15 no entra contra TENDENCIA", both(3, 2, fvg[held >= 0])),
             ("Los dos completos", "5 y 5: el doble de contratos y de riesgo", both(5, 5))]
+    if stop is not None:                         # Set ups 10 and 30: the pair in one Discord channel
+        rows.append(("Los dos, con stop 0.25 %", "5 y 5: los Set ups 10 y 30",
+                     both(5, 5, t=stop[(stop["day"] >= lo) & (stop["day"] <= hi)])))
     d = pd.DataFrame({"t": tr.groupby("day")["pts"].sum(), "f": fvg.groupby("day")["pts"].sum()})
     two = d.dropna()
     filled = d.fillna(0.0)
@@ -238,14 +260,15 @@ def main() -> int:
     from strategy_lab import load_1m
     m1 = load_1m("NQ", a.data, a.start, a.end)
     print(f"== TENDENCIA · NQ {m1.index[0].date()} → {m1.index[-1].date()} · {SIZE} MNQ, costos incluidos ==")
-    rows, base = changes(m1)
+    runs: list = []
+    rows, frames = changes(m1, runs=runs if a.json_out else None)
     print("\n== Mezclada con el FVG 15 VWAP (Set up 10) ==")
     got = fvg_run(Path(a.runs_dir))
     if got is None:
         m = {"error": 'Falta el backtest del Set up 10. Córrelo desde 2018 en "Nueva prueba" y repite esto.'}
     else:
         rid, meta, fvg = got
-        m = {**mix(base, fvg), "run": rid, "label": meta["strategy"]}
+        m = {**mix(frames[CHANGES[0][0]], fvg, frames.get("Stop 0.25 %")), "run": rid, "label": meta["strategy"]}
     if m.get("error"):
         print("  " + m["error"])
     for r in m.get("rows", []):
@@ -254,9 +277,18 @@ def main() -> int:
     for r in [*rows, *m.get("rows", [])]:
         r.pop("by_month", None)
     if a.json_out:
-        Path(a.json_out).write_text(json.dumps({
+        res = {
             "start": str(m1.index[0].date()), "end": str(m1.index[-1].date()), "split": SPLIT, "account": APEX,
-            "luck": by_luck(ACCOUNTS[APEX]), "changes": rows, "mix": m}))
+            "luck": by_luck(ACCOUNTS[APEX]), "changes": rows, "mix": m}
+        out = Path(a.json_out)
+        folder = out.parent / "runs"
+        folder.mkdir(parents=True, exist_ok=True)
+        ids = [f"{out.stem}-{i}" for i in range(len(runs))]
+        for i, (rid, (run, trades)) in enumerate(zip(ids, runs)):
+            trades.to_csv(folder / f"{rid}.shadow.csv", index=False)
+            # the first one carries this page's own summary, for the PDF's cover
+            (folder / f"{rid}.json").write_text(json.dumps({**run, "mejorar": res} if i == 0 else run))
+        out.write_text(json.dumps({**res, "pdf": ids}))
     return 0
 
 

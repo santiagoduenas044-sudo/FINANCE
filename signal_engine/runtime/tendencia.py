@@ -55,6 +55,12 @@ def hhmm(m: int) -> str:
     return f"{m // 60}:{m % 60:02d}"
 
 
+def naive(x) -> pd.Timestamp:
+    """New York's clock, without zone."""
+    t = pd.Timestamp(x)
+    return t if t.tzinfo is None else t.tz_convert(NY).tz_localize(None)
+
+
 class Memory:
     """{day: {"close": price, "reach": {"600": 0.004, ...}}} of past days."""
 
@@ -109,6 +115,7 @@ class Memory:
 class TrendRuntime(BotRuntime):
     fetch = staticmethod(five_minute_month)
     _memory: Memory | None = None
+    stop_pct: float | None = None         # Set up 30: fixed stop, % of the entry
 
     def run_cycle(self, symbol: str, tf_bars: dict | None = None) -> CycleResult:
         now = self.last_run_at = self.now_fn()
@@ -153,8 +160,6 @@ class TrendRuntime(BotRuntime):
     def _follow(self, trade, bars, zone) -> None:
         """Every new minute of an open trade, in order, until its exit."""
         tr = self.paper_tracker
-        naive = lambda x: pd.Timestamp(x) if pd.Timestamp(x).tzinfo is None else \
-            pd.Timestamp(x).tz_convert(NY).tz_localize(None)                          # noqa: E731
         day = naive(trade.opened_at).normalize()
         since = naive(trade.last_bar_time or trade.opened_at)                 # that bar closed then
         flat = SHORT_FLAT if is_short(day) else FLAT
@@ -175,7 +180,11 @@ class TrendRuntime(BotRuntime):
             trade.r_multiple = trade.pnl_points / trade.initial_risk
             trade.last_bar_time = trade.updated_at = stamp
             trade.bars_held += 1
-            if minute >= flat:
+            if not (trade.context or {}).get("no_stop") and side * ((float(b["low"]) if side > 0 else float(b["high"])) - trade.stop) <= 0:
+                jump = float(b["open"])                          # it opened past the stop: filled there
+                closed = (stamp, min(trade.stop, jump) if side > 0 else max(trade.stop, jump),
+                          ExitReason.STOP, TradeStatus.STOPPED)
+            elif minute >= flat:
                 closed = (stamp, price, ExitReason.EOD, TradeStatus.CLOSED)
             elif minute in SLOTS:
                 past = self._memory.before(day, bars, trade.instrument)
@@ -196,6 +205,11 @@ class TrendRuntime(BotRuntime):
         last, flat = (SHORT_LAST, SHORT_FLAT) if is_short(day) else (LAST, FLAT)
         if slot > last:
             return self._say(symbol, stamp, "ya pasó su última hora de entrada")
+        # its stop took it out after this look: the next one is in 30 minutes
+        looked = day + pd.Timedelta(minutes=slot)
+        if any(naive(t.closed_at) > looked for t in tr.closed_trades[-3:]
+               if t.instrument == symbol and t.closed_at is not None):
+            return
         r = self._rule(bars, day, slot, past, 0)
         if r is None:
             return self._say(symbol, stamp, f"faltan velas de las {hhmm(slot)}")
@@ -205,11 +219,13 @@ class TrendRuntime(BotRuntime):
                              if bottom <= price <= top else f"a las {hhmm(slot)} el VWAP no lo acompañaba")
         line = max(top, vwap) if want > 0 else min(bottom, vwap)
         side = "LONG" if want > 0 else "SHORT"
+        price_in = float(bars["close"].iloc[-1])
+        stop = None if self.stop_pct is None else price_in * (1 - want * self.stop_pct / 100)
         trade = tr.open_trade(
             signal_id=f"tendencia-{symbol}-{day.date()}-{slot}", instrument=symbol, direction=side,
-            setup="tendencia", entry=float(bars["close"].iloc[-1]), stop=round(line * 4) / 4,
+            setup="tendencia", entry=price_in, stop=round(line * 4) / 4 if stop is None else stop,
             take_profits=[], opened_at=stamp, timeframe="1m",
-            context={"no_stop": True, "session": "RTH",
+            context={**({"no_stop": True} if stop is None else {}), "session": "RTH",
                      "trend": {"at": hhmm(slot), "line": round(line * 4) / 4, "vwap": round(vwap, 2),
                                "top": round(top, 2), "bottom": round(bottom, 2), "flat": hhmm(flat)}})
         if trade is not None:

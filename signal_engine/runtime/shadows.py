@@ -33,7 +33,7 @@ class ShadowSpec:
     about: str = ""
     strategy: str | None = None          # ghost: config/strategies/<strategy>.yaml ("legacy" = none)
     overrides: dict = field(default_factory=dict)
-    settings: dict = field(default_factory=dict)   # orbit: OrbSettings changes
+    settings: dict = field(default_factory=dict)   # orbit: OrbSettings changes; tendencia: {stop: %}
     version: str | None = None           # the bot version it reproduces (versions.py)
     enabled: bool = True                 # default; the dashboard switch overrides it
     setup: int | None = None             # its number: "Set up 3"
@@ -138,6 +138,13 @@ def store_dir(bot: str, spec_id: str, base: Path = SHADOWS_DIR) -> Path:
     return Path(base) / bot / spec_id
 
 
+def _stop_of(spec: ShadowSpec) -> float | None:
+    """The only change the live TENDENCIA knows; any other is a mistake."""
+    if set(spec.settings or {}) - {"stop"}:
+        raise ValueError(f"ajustes desconocidos: {sorted(spec.settings)}")
+    return (spec.settings or {}).get("stop")
+
+
 def build_ghost_shadow(spec: ShadowSpec, registry, risk_engine=None, base: Path = SHADOWS_DIR):
     """One silent BotRuntime for `spec`, or None when its config is broken."""
     from ..data.engine import DataEngine
@@ -165,6 +172,8 @@ def build_ghost_shadow(spec: ShadowSpec, registry, risk_engine=None, base: Path 
             ghost=GhostBrain(cfg.ghost),
             paper_tracker=PaperTradeTracker.from_config(cfg.ghost, store_dir=d / "paper"),
             ghost_log_path=d / "ghost_log.jsonl")
+        if spec.kind == "tendencia":
+            rt.stop_pct = _stop_of(spec)
         rt.status = BotStatus.ONLINE
         return rt
     except Exception as exc:  # noqa: BLE001 - a bad variant never stops the bot

@@ -34,6 +34,13 @@
 # the bots' own strategies that are retired (e.g. [orbit] = APERTURA, Set up 2)
 retired: [orbit]                 # 26-oct: APERTURA (Set up 2) perdía
 
+# two set ups followed as one: one Discord channel and one added record
+# (runtime/juntos.py). Each one keeps its own rules and record.
+juntos:
+  name: "TENDENCIA + FVG 15"
+  setups: [10, 30]
+  since: "2026-12-28"
+
 # every dashboard switch goes back to the defaults below once per new date
 switches_reset: "2026-10-19"
 
@@ -327,6 +334,17 @@ ghost:
     name: "TENDENCIA"
     about: "Entra cuando el precio se aleja de la apertura más de lo normal (promedio de 14 días) y va a favor del VWAP. Mira cada 30 minutos, de 10:00 a 15:30. Sale cuando el precio vuelve a lo normal o a las 15:55. No tiene objetivo ni stop fijos."
     strategy: zones_1m          # only the costs and the 5 MNQ position come from here
+
+  # 28-dic: Set up 29 with the stop that did best of four (all four did much the
+  # same). 2018-2026: +$159,064 and -$12,363 against +$149,468 and -$16,765.
+  - id: tendencia_stop
+    setup: 30
+    kind: tendencia
+    vs: 29                     # copia del Set up 29
+    name: "TENDENCIA STOP"
+    about: "El Set up 29 tal cual, con un stop fijo de 0.25 % del precio de entrada (unos 62 puntos con el NQ en 25,000). Si el stop lo saca, espera a la siguiente revisión de cada 30 minutos para volver a entrar."
+    strategy: zones_1m
+    settings: {stop: 0.25}     # % of the entry price
 
   - id: zonas_1m_noche_tendencia
     setup: 11

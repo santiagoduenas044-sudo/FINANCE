@@ -5,13 +5,27 @@ import os
 import subprocess
 import time
 
+from .pdfs import PdfMaker
 from .portafolio import PortfolioError, PortfolioManager
+
+
+class _Runs:
+    """What PdfMaker needs to know: where the runs are and which Python."""
+
+    def __init__(self, folder, python):
+        self.dir, self.python = folder, python
 
 
 class ImproveManager(PortfolioManager):
     def __init__(self, root, python: str | None = None):
         super().__init__(root, python)
         self.dir = self.root / "data_store" / "mejorar"
+        self.pdfs = PdfMaker(_Runs(self.dir / "runs", self.python))
+
+    def pdf_ids(self) -> list[str]:
+        """The runs of the newest result; none if it is from before the PDF."""
+        ids = (self.result() or {}).get("pdf") or []
+        return ids if all((self.dir / "runs" / f"{i}.json").exists() for i in ids) else []
 
     def start(self) -> dict:  # type: ignore[override]
         if self.running():

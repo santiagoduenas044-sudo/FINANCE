@@ -276,6 +276,49 @@ def _compare(fig, S):
         fig.text(L + 0.115, y, b, fontsize=8, color=INK2)
 
 
+VERDICTS = {"base": ("Referencia", INK3), "mejora": ("Mejora", GOOD), "suerte": ("Puede ser suerte", INK2),
+            "igual": ("Casi igual", INK2), "peor": ("Peor", BAD)}
+
+
+def _improve(fig, r):
+    """The cover of Backtest > Mejorar: every change and every mix."""
+    d = lambda k: _date(pd.Timestamp(r[k]))                                   # noqa: E731
+    _head(fig, "Mejorar TENDENCIA", f"{d('start')} al {d('end')} · 5 MNQ · en dólares, con comisiones y deslizamiento")
+
+    def table(y, title, first, rows, extra):
+        _section(fig, y, title)
+        y -= 0.024
+        xs = (0.52, 0.62, 0.70, 0.80)
+        for x, t in zip(xs, ("Ganancia", "Peor caída", "Años en +", extra[0])):
+            fig.text(x, y, t, fontsize=7.5, color=INK3, ha="right")
+        fig.text(L, y, first, fontsize=7.5, color=INK3)
+        _rule(fig, y - 0.008, color=INK3)
+        y -= 0.008
+        for x in rows:
+            y -= 0.031
+            fig.text(L, y + 0.016, x["name"], fontsize=9, weight="bold", color=INK)
+            fig.text(L, y + 0.0055, x["about"], fontsize=6.8, color=INK3)
+            word, color = VERDICTS[x["verdict"]]
+            for at, t, c in zip((*xs, R), (_usd(x["net"]), _usd(-x["dd"]), f"{x['won']} de {len(x['years'])}", extra[1](x), word),
+                                (_col(x["net"]), INK2, INK2, INK2, color)):
+                fig.text(at, y + 0.0105, t, fontsize=8.5, color=c, ha="right")
+            _rule(fig, y)
+        return y
+    y = table(0.885, "Un cambio a la vez", "Cambio", r["changes"],
+              (f"Pasa Apex {r['account']}", lambda x: f"{x['apex']['pass']:.0%} con {x['apex']['mnq']}"))
+    fig.text(L, y - 0.016, "Pasa Apex: comprando una evaluación cada día, con el número de MNQ que más pasa. "
+             "Mejora: gana más por cada dólar que cae en las dos mitades", fontsize=7, color=INK3)
+    fig.text(L, y - 0.027, "del periodo y es difícil que sea suerte.", fontsize=7, color=INK3)
+    m, y = r["mix"], y - 0.06
+    if m.get("error"):
+        _section(fig, y, "Mezclada con el FVG 15 VWAP", m["error"])
+        return
+    y = table(y, "Mezclada con el FVG 15 VWAP (Set up 10)", "Mezcla", m["rows"],
+              ("Meses en +", lambda x: f"{x['months']:.0%}"))
+    _grid(fig, y - 0.03, [(x["name"], "", x["years"]) for x in m["rows"]],
+          sorted({k for x in m["rows"] for k in x["years"]}), step=0.022, size=7)
+
+
 def _years(fig, S):
     _head(fig, "Año por año", "Ganancia de cada set up en cada año, en dólares · más color = más ganó o perdió")
     years = sorted({y for s in S for y in s["by_year"].index})
@@ -501,7 +544,8 @@ def build_backtest_pdf(runs: list[dict], now=None) -> bytes:
         font_manager.fontManager.addfont(str(f))
     made = f"generado el {_ny(now or datetime.now().astimezone()):%d-%m-%Y %H:%M} ET"
     many = len(S) > 1
-    pages = [(_compare, S), (_years, S)] if many else []
+    cover = next((r["mejorar"] for r in runs if r.get("mejorar")), None)
+    pages = ([(_improve, cover)] if cover else []) + ([(_compare, S), (_years, S)] if many else [])
     if many:
         pages.append((_cut, (S, ("hora",), *NOTES["hora"])))
         if any("dia" in s["cuts"] for s in S):

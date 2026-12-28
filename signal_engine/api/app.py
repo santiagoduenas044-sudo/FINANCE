@@ -882,6 +882,23 @@ def create_app(runtime: BotRuntime, settings: ServerSettings | None = None,
         except PortfolioError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
 
+    @app.get("/api/mejorar/pdf/status")
+    def mejorar_pdf_status() -> dict:
+        ids = improve.pdf_ids()
+        if not ids:
+            raise HTTPException(status_code=404, detail="Repite la prueba: la guardada es de antes del PDF.")
+        return improve.pdfs.ask(ids)
+
+    @app.get("/api/mejorar/pdf")
+    def mejorar_pdf(ver: bool = False) -> Response:
+        ids = improve.pdf_ids()
+        f = improve.pdfs.path(ids) if ids else None
+        if f is None or not f.exists():
+            raise HTTPException(status_code=409, detail="El PDF todavía no está listo.")
+        return Response(f.read_bytes(), media_type="application/pdf", headers={
+            "Content-Disposition": f'{"inline" if ver else "attachment"}; filename="mejorar-tendencia.pdf"',
+            "Cache-Control": "no-store"})
+
     # -- Remote maintenance (dashboard "Sistema"): update + restart --------- #
     def _restart_block() -> str | None:
         if not supervised:

@@ -74,6 +74,22 @@ def stocks() -> dict:
             "about": "Qué acción comprar y cuándo vender: stop, objetivo y noticias. En papel."}
 
 
+def together() -> dict | None:
+    """The channel two set ups share (`juntos` in shadows.yaml)."""
+    from ..runtime.juntos import KEY, joint
+    j = joint()
+    return None if j is None else {
+        "n": KEY, "id": KEY, "label": j.name, "on": True, "retired": False, "members": j.setups,
+        "about": "Los Set ups " + " y ".join(map(str, j.setups)) + " en un solo canal, con el récord sumado. En papel."}
+
+
+def _channels() -> list[dict]:
+    """Every channel the bot keeps. A set up that shares one has no other of
+    its own; if it already had it, that one stays with its old messages."""
+    j = together()
+    return [*({**s, "shared": bool(j and s["n"] in j["members"])} for s in setups()), stocks(), *([j] if j else [])]
+
+
 def _load(path: Path = STORE) -> dict:
     try:
         m = path.stat().st_mtime
@@ -99,7 +115,11 @@ def _save(data: dict, path: Path = STORE) -> None:
 def webhook_for(n: int | None, path: Path = STORE) -> str | None:
     if n is None:
         return None
-    return ((_load(path).get("setups") or {}).get(str(n)) or {}).get("webhook")
+    have = _load(path).get("setups") or {}
+    j = together()
+    if j and n in j["members"] and (have.get(j["id"]) or {}).get("webhook"):
+        return have[j["id"]]["webhook"]
+    return (have.get(str(n)) or {}).get("webhook")
 
 
 def setup_of(event, main_setup: int | None) -> int | str | None:
@@ -122,9 +142,10 @@ def status(path: Path = STORE) -> dict:
     """For Sistema: which set ups have their channel (names only, never URLs)."""
     data = _load(path)
     have = data.get("setups") or {}
+    both = (have.get((together() or {}).get("id")) or {}).get("name")
     rows = [{"n": s["n"], "label": s["label"], "on": s["on"],
-             "channel": (have.get(str(s["n"])) or {}).get("name")}
-            for s in [*setups(), stocks()] if not s.get("retired")]
+             "channel": (both if s.get("shared") else None) or (have.get(str(s["n"])) or {}).get("name")}
+            for s in _channels() if not s.get("retired")]
     return {"bot": bool(os.environ.get(TOKEN_ENV, "").strip()), "rows": rows,
             "history": data.get("history") or {}, "error": data.get("error")}
 
@@ -204,7 +225,9 @@ def create_channels(api=_api, path: Path = STORE, only_on: bool = True,
                 cat = api("POST", f"/guilds/{guild}/channels", {"name": CATEGORY, "type": 4})
             have = dict(data.get("setups") or {})
             made = []
-            for s in [*setups(), stocks()]:
+            for s in _channels():
+                if s.get("shared") and only is None and str(s["n"]) not in have:
+                    continue                                  # it writes in the shared one
                 if only is not None and s["n"] != only:
                     continue
                 if only_on and not s["on"]:

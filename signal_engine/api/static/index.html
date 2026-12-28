@@ -1047,6 +1047,7 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
     <div class="subt" data-g="bots"><button type="button" data-p="setups">Set ups</button><button type="button" data-p="swing">Acciones</button><button type="button" data-p="versions">Bots y versiones</button><button type="button" data-p="strats">Estrategias</button></div>
     <div data-pane="bots:setups">
       <div class="newsbar" id="hub-news" hidden></div>
+      <div class="card mb" id="hub-both" hidden></div>
       <div class="card" id="hub-sumcard" hidden><h3>Set ups <span class="r" id="hub-on"></span></h3>
         <p class="foot" style="padding:0 20px;margin:4px 0 10px">Todos en papel. Toca uno para ver su calendario; el interruptor lo prende o lo apaga.</p>
         <ul class="bl" id="hub-table"></ul></div></div>
@@ -1136,7 +1137,8 @@ footer { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-align
       <div data-pane="bt:mj">
         <div class="panel mb"><div class="ph"><h2>Mejorar TENDENCIA</h2><div class="gap"></div><span class="foot" style="margin:0" id="mj-state">—</span></div>
           <p class="foot" style="padding:0 18px;margin:14px 0">Prueba la estrategia nueva con un cambio a la vez, y también junto al FVG 15 VWAP (Set up 10). Un cambio solo cuenta como mejora si gana más por cada dólar que cae <b>en las dos mitades del periodo</b> y es difícil que sea suerte. No cambia ningún set up que esté corriendo.</p>
-          <div style="padding:0 18px 16px" class="owner-only"><button type="button" class="pbtn on" id="mj-go">Probar mejoras y mezcla</button></div></div>
+          <div style="padding:0 18px 16px" class="owner-only"><button type="button" class="pbtn on" id="mj-go">Probar mejoras y mezcla</button></div>
+          <div style="padding:0 18px 16px" id="mj-pdfrow" hidden><button type="button" class="pbtn" id="mj-pdf">Descargar PDF</button></div></div>
         <div id="mj-res"></div>
         <details class="codet" id="mj-wrap" hidden><summary>Ver el informe en texto</summary><pre class="report" id="mj-out"></pre></details>
       </div>
@@ -1914,6 +1916,13 @@ function renderBots() {
   if (!d) { $("hub-bots").innerHTML = `<div class="card"><div class="empty">No pude leer el estado de los bots.${
     S.botsErr ? `<br><span class="mono" style="font-size:12px">${esc(S.botsErr)}</span>` : ""}</div></div>`; return; }
   $("hub-sumcard").hidden = false;
+  const J = d.together, jb = $("hub-both");
+  jb.hidden = !J;
+  if (J) jb.innerHTML = `<h3>${esc(J.name)} <span class="r">juntos · ${esc(J.position)} cada uno</span></h3><div class="body">
+    <p class="foot" style="margin-top:0">Los Set ups ${J.setups.join(" y ")} sumados, en papel y con comisiones. Cuenta desde el ${esc(J.since.split("-").reverse().join("-"))}.</p>
+    <dl class="cofacts"><div><dt>Total</dt><dd class="${cls(J.usd)}">${J.n ? usd0(J.usd) : "$0"}</dd></div><div><dt>Hoy</dt><dd class="${cls(J.today)}">${J.today ? usd0(J.today) : "$0"}</dd></div>
+      <div><dt>Trades · acierto</dt><dd>${J.n}${J.n ? ` · ${Math.round(J.won / J.n * 100)}%` : ""}</dd></div><div><dt>Peor caída</dt><dd>${J.dd ? usd0(-J.dd) : "$0"}</dd></div></dl>
+    <p class="foot">${J.each.map(e => `Set up ${e.setup}: <b class="${cls(e.usd)}">${e.n ? usd0(e.usd) : "sin trades"}</b>`).join(" · ")}</p></div>`;
   const byBot = Object.fromEntries(d.bots.map(b => [b.name, b]));
   const about = Object.fromEntries(d.bots.flatMap(b => (b.variants || []).map(v => [`${b.name}:${v.id}`, v.about])));
   const amt = (rec, open) => (rec?.n ? `<b class="${cls(rec.net_usd)}">${usd0(rec.net_usd)}</b><small>${rec.n} ${rec.n === 1 ? "trade" : "trades"}</small>`
@@ -2862,7 +2871,8 @@ $("ac-go").onclick = async () => {
 document.querySelector('.subt[data-g="bt"]').addEventListener("click", e => { if (e.target.closest('[data-p="ac"]')) { acLoad(); acPoll(); } });
 if (!document.querySelector('[data-pane="bt:ac"]').classList.contains("sub-off")) { acLoad(); acPoll(); }
 // Mejorar: TENDENCIA with one change at a time, and mixed with the FVG 15
-const MJ = { timer: 0, state: null };
+const MJ = { timer: 0, state: null, id: null };
+let mjPdfReset = () => {};
 const MJ_V = { base: ["neutral", "Referencia"], mejora: ["good", "Mejora"], suerte: ["warn", "Puede ser suerte"], igual: ["neutral", "Casi igual"], peor: ["bad", "Peor"] };
 async function mjLoad() {
   try { mjPaint((await api("/api/mejorar/result")).result); }
@@ -2870,6 +2880,7 @@ async function mjLoad() {
 }
 function mjPaint(r) {
   const box = $("mj-res");
+  $("mj-pdfrow").hidden = !r?.pdf; if (MJ.id !== r?.id) { MJ.id = r?.id; mjPdfReset(); }
   if (!r) { box.innerHTML = `<div class="panel mb"><div class="empty">Todavía no la has corrido. Tarda pocos minutos.</div></div>`; return; }
   const R = `style="text-align:right"`, badge = v => `<span class="badge ${MJ_V[v][0]}">${MJ_V[v][1]}</span>`, m = r.mix || {},
     head = (first, extra) => `<thead><tr><th>${first}</th><th ${R}>Ganancia</th><th ${R}>Peor caída</th><th ${R}>Años ganados</th>${extra}</tr></thead>`,
@@ -3979,7 +3990,7 @@ function savePdf(file) {
   setTimeout(() => URL.revokeObjectURL(u), 60000);
 }
 async function btPdfWait(url, say) {
-  const ask = url.replace("/api/backtest/pdf", "/api/backtest/pdf/status"), t0 = Date.now();
+  const ask = url.replace("/pdf", "/pdf/status"), t0 = Date.now();
   for (let bad = 0; ;) {
     let st = null;
     try { st = await api(ask); bad = 0; } catch (e) { if (++bad > 4) throw e; }        // a hiccup of the connection is not the end
@@ -4024,6 +4035,8 @@ const btPdfAll = pdfButton("bt-pdf-all", () => "/api/backtest/pdf" + (BT.sel ? "
   () => `backtest-set-ups-${BT.data?.meta ? BT.data.meta.start + "-a-" + BT.data.meta.end : fmtDate.format(new Date())}.pdf`, btPdfWait);
 const btPdfReset = pdfButton("bt-pdf-one", () => "/api/backtest/pdf?run=" + encodeURIComponent(BT.sel || ""),
   () => `backtest-${String(BT.data?.meta?.strategy || BT.sel).toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-")}.pdf`, btPdfWait);
+const mjPdf = pdfButton("mj-pdf", () => "/api/mejorar/pdf", () => "mejorar-tendencia.pdf", btPdfWait);
+mjPdfReset = mjPdf;
 function jStats(T) {
   const n = T.length, v = T.reduce((s, t) => s + (t.net_usd || 0), 0);
   const W = T.filter(t => (t.net_usd || 0) > 0), L = T.filter(t => (t.net_usd || 0) < 0);

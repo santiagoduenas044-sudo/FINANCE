@@ -172,6 +172,11 @@ STRATEGIES: list[dict] = [
              "14 días y va a favor del VWAP; sale cuando vuelve a lo normal o a las 15:55.",
      "lab": "Backtest 2018–dic 2026 con costos: +$77 por trade, ganó 8 de 9 años, peor caída "
             "−$16,765 con 5 MNQ. Nueva (28 de dic); se mide en papel."},
+    {"code": "TENDENCIA STOP", "name": "TENDENCIA con un stop fijo de 0.25 %", "bot": "GHOST",
+     "status": "en paralelo", "shadows": ["tendencia_stop"],
+     "text": "TENDENCIA (Set up 29) que además sale si el precio va 0.25 % en contra.",
+     "lab": "Backtest 2018–dic 2026 con costos: +$159,064 y peor caída −$12,363 con 5 MNQ, contra "
+            "+$149,468 y −$16,765 sin stop. Nueva (28 de dic); se mide en papel."},
     {"code": "FVG 1 VWAP", "name": "Zonas 1 min día y noche a favor del VWAP",
      "bot": "GHOST", "status": "descartada", "shadows": ["zonas_1m_noche_tendencia"],
      "text": "FVG 1 que solo compra arriba del VWAP y solo vende abajo.",

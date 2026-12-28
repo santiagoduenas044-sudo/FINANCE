@@ -353,6 +353,12 @@ class BotRuntime:
         pv = rt._point_values(trade.instrument) or self._point_values(trade.instrument)
         closed = getattr(getattr(rt, "paper_tracker", None), "closed_trades", None)
         title, text, color = alert_note(spec.label, kind, trade, pv, closed)
+        if pv and kind in ("open", "close"):
+            from ..output.record import commission_per_trade
+            from .juntos import line
+            position, per_pt = next(iter(pv.items()))
+            both = line(self, spec.setup, per_pt, commission_per_trade(position))
+            text += f"\n_{both}_" if both else ""
         png = self._shadow_chart(spec, rt, kind, trade)
         self.output_dispatcher.publish_note(title=title, text=text, color=color,
                                             key=f"setup:{spec.id}:{trade.signal_id}:{kind}",

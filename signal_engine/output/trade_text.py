@@ -114,16 +114,21 @@ def _trend_entry(t: dict, tr: dict, per_pt: float, record: str | None) -> str:
     """TENDENCIA (Set up 29): no fixed stop or target, so the plan is a rule."""
     long = t.get("direction") == "LONG"
     line = tr["line"]
+    fixed = None if (t.get("context") or {}).get("no_stop") else t.get("stop")
     now = (line - t["entry"]) * (1 if long else -1) * per_pt
     lines = ["**Por qué**",
              f"• Se movió más de lo normal para las {tr['at']} "
              f"(lo normal: {_px(tr['bottom'])} – {_px(tr['top'])})",
              f"• Va {'por encima' if long else 'por debajo'} del VWAP ({_px(tr['vwap'])})", "",
-             "**El plan**",
-             f"1. Cada 30 min mira el precio: si está por {'debajo' if long else 'encima'} de la línea de salida, cierra",
-             f"2. La línea ahora va en {_px(line)}" + (f" ({_usd(now)})" if per_pt else "") + " y se mueve cada 30 min",
-             f"3. Sin objetivo: sigue mientras dure el movimiento, máximo hasta las {tr['flat']}", "",
-             "⚠️ No tiene stop fijo: entre una revisión y otra puede perder más que eso."]
+             "**El plan**"]
+    steps = [] if fixed is None else [
+        f"Stop fijo {_px(round(fixed * 4) / 4)}" + (f" ({_usd(-abs(fixed - t['entry']) * per_pt)})" if per_pt else "")]
+    steps += [f"Cada 30 min mira el precio: si está por {'debajo' if long else 'encima'} de la línea de salida, cierra",
+              f"La línea ahora va en {_px(line)}" + (f" ({_usd(now)})" if per_pt else "") + " y se mueve cada 30 min",
+              f"Sin objetivo: sigue mientras dure el movimiento, máximo hasta las {tr['flat']}"]
+    lines += [f"{n}. {x}" for n, x in enumerate(steps, 1)]
+    if fixed is None:
+        lines += ["", "⚠️ No tiene stop fijo: entre una revisión y otra puede perder más que eso."]
     if record:
         lines += ["", f"_{record}_"]
     return "\n".join(lines)
