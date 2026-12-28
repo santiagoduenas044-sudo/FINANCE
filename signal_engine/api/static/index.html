@@ -2340,7 +2340,17 @@ const btKey = d => `${d.symbol}|${d.data}`;
 
 async function btInit() {
   BT.init = true;
-  try { BT.opts = await api("/api/backtest/options"); } catch { BT.opts = { datasets: [], strategies: [] }; }
+  // the bot may be restarting (an update): keep asking, never leave the lists empty
+  for (let n = 0; ; n++) {
+    try { BT.opts = await api("/api/backtest/options"); $("bt-note").textContent = ""; break; }
+    catch (e) {
+      BT.opts = { datasets: [], strategies: [] };
+      $("bt-strategy").innerHTML = $("bt-data").innerHTML = `<option value="">Cargando…</option>`;
+      $("bt-go").disabled = true;
+      $("bt-note").textContent = `No pude leer la lista de set ups (${e.message}). Sigo intentando…`;
+      await new Promise(r => setTimeout(r, Math.min(10000, 2000 + n * 1000)));
+    }
+  }
   const ds = BT.opts.datasets;
   $("bt-data").innerHTML = ds.length ? ds.map(d => `<option value="${esc(btKey(d))}">${esc(d.symbol)} · ${esc(d.data)}
     (${esc(d.first)} → ${esc(d.last)})</option>`).join("") : `<option value="">sin datos descargados</option>`;
