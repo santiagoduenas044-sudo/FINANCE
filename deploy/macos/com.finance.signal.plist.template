@@ -42,8 +42,10 @@
   <key>ExitTimeOut</key>
   <integer>25</integer>
 
+  <!-- Not "Background": macOS holds those back (CPU and disk), and the
+       backtests the dashboard starts inherit it. -->
   <key>ProcessType</key>
-  <string>Background</string>
+  <string>Standard</string>
 
   <key>StandardOutPath</key>
   <string>__LOGDIR__/dashboard.out.log</string>

@@ -10,6 +10,7 @@ reliable, no-lookahead analysis tools.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import cached_property
 
 import pandas as pd
 
@@ -31,6 +32,41 @@ class TimeframeAnalysis:
     fair_value_gaps: list[FairValueGap]
     liquidity_levels: list[LiquidityLevel]
     order_blocks: list[OrderBlock] = field(default_factory=list)
+
+
+class LazyTimeframeAnalysis:
+    """A TimeframeAnalysis whose parts are worked out when they are read. The
+    zone strategies only read the swings, and the rest (structure breaks,
+    order blocks, liquidity, indicators) took most of a backtest."""
+
+    def __init__(self, timeframe: str, decision_time: pd.Timestamp, bars: pd.DataFrame,
+                 provider: MarketStructureProvider, with_order_blocks: bool):
+        self.timeframe, self.decision_time = timeframe, decision_time
+        self._bars, self._provider, self._with = bars, provider, with_order_blocks
+
+    @cached_property
+    def indicators(self) -> pd.DataFrame:
+        return ind.compute_indicators(self._bars)
+
+    @cached_property
+    def swings(self) -> list[SwingPoint]:
+        return self._provider.swings(self._bars)
+
+    @cached_property
+    def structure_events(self) -> list[StructureEvent]:
+        return self._provider.structure_events(self._bars)
+
+    @cached_property
+    def fair_value_gaps(self) -> list[FairValueGap]:
+        return self._provider.fair_value_gaps(self._bars)
+
+    @cached_property
+    def liquidity_levels(self) -> list[LiquidityLevel]:
+        return self._provider.liquidity_levels(self._bars)
+
+    @cached_property
+    def order_blocks(self) -> list[OrderBlock]:
+        return self._provider.order_blocks(self._bars) if self._with else []
 
 
 @dataclass(frozen=True)
@@ -73,17 +109,7 @@ class MarketAnalyzer:
         bars = view.bars
         if self.max_bars and len(bars) > self.max_bars:
             bars = bars.iloc[-self.max_bars:]
-        obs = self.provider.order_blocks(bars) if self.with_order_blocks else []
-        return TimeframeAnalysis(
-            timeframe=view.timeframe,
-            decision_time=decision_time,
-            indicators=ind.compute_indicators(bars),
-            swings=self.provider.swings(bars),
-            structure_events=self.provider.structure_events(bars),
-            fair_value_gaps=self.provider.fair_value_gaps(bars),
-            liquidity_levels=self.provider.liquidity_levels(bars),
-            order_blocks=obs,
-        )
+        return LazyTimeframeAnalysis(view.timeframe, decision_time, bars, self.provider, self.with_order_blocks)
 
     def analyze(self, ctx: AnalysisContext) -> MarketAnalysis:
         # The runtime analyses the same context twice per cycle (setups, then

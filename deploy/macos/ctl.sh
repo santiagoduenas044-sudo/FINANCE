@@ -1,6 +1,6 @@
 #!/bin/bash
 # Convenience control for the FINANCE launchd service.
-#   bash deploy/macos/ctl.sh <start|stop|restart|status|logs|health|update>
+#   bash deploy/macos/ctl.sh <start|stop|restart|rapido|status|logs|health|update>
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/../.." && pwd)"
@@ -25,6 +25,22 @@ case "${1:-}" in
   start)   launchctl bootstrap "$DOMAIN" "$PLIST" 2>/dev/null || launchctl kickstart "$DOMAIN/$LABEL"; echo "started";;
   stop)    launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true; echo "stopped";;
   restart) launchctl kickstart -k "$DOMAIN/$LABEL"; echo "restarted";;
+  rapido)
+    # Re-install only the service file (its ProcessType changed: no longer held
+    # back by macOS) and start it again. Nothing else is touched.
+    DEST="$PLIST"
+    mkdir -p "$LOGDIR" "$(dirname "$DEST")"
+    sed -e "s|__REPO__|$REPO_DIR|g" -e "s|__LOGDIR__|$LOGDIR|g" \
+        "$REPO_DIR/deploy/macos/com.finance.signal.plist.template" > "$DEST.new"
+    mv "$DEST.new" "$DEST"
+    launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
+    for _i in 1 2 3 4 5 6 7 8 9 10; do          # bootout takes a moment to finish
+      sleep 3
+      if launchctl bootstrap "$DOMAIN" "$DEST" 2>/dev/null; then
+        echo "Listo: el bot ya corre con prioridad normal. Abre la página en unos 30 segundos."; exit 0
+      fi
+    done
+    echo "No arrancó. Corre: bash deploy/macos/ctl.sh start" >&2; exit 1;;
   status)
     echo "== launchd =="
     launchctl print "$DOMAIN/$LABEL" 2>/dev/null | grep -E "state =|pid =|last exit code =" || echo "not loaded"
@@ -306,6 +322,6 @@ TXT
     esac
     ;;
   *)
-    echo "usage: bash deploy/macos/ctl.sh <start|stop|restart|status|logs|health|update|autostart on|off|discord [comandos]|nube <IP>|llave|volver|ghost porque|probar|orbit on|off|status|logs|web on|off|usuario|auditoria|portafolio [--aporte N]|correo [probar]>" >&2
+    echo "usage: bash deploy/macos/ctl.sh <start|stop|restart|rapido|status|logs|health|update|autostart on|off|discord [comandos]|nube <IP>|llave|volver|ghost porque|probar|orbit on|off|status|logs|web on|off|usuario|auditoria|portafolio [--aporte N]|correo [probar]>" >&2
     exit 2;;
 esac

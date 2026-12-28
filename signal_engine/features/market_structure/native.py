@@ -27,29 +27,62 @@ class NativeStructureProvider(MarketStructureProvider):
         self.n_right = n_right
         self.fvg_range_percent = fvg_range_percent
         self.liquidity_tolerance = liquidity_tolerance
+        # the last few frames' timestamps and swings: every detector below asks
+        # for them again, and making a Timestamp per bar was most of a backtest
+        self._times: list[tuple] = []
+        self._swings: list[tuple] = []
+
+    @staticmethod
+    def _once(memo: list, bars: pd.DataFrame, make):
+        for seen, value in memo:
+            if seen is bars:
+                return value
+        value = make()
+        memo.append((bars, value))
+        del memo[:-3]
+        return value
+
+    def _ts(self, bars: pd.DataFrame) -> tuple[list, dict]:
+        """(the bar times as a list, {time: position})."""
+        def make():
+            ts = list(bars.index)
+            return ts, {t: i for i, t in enumerate(ts)}
+        return self._once(self._times, bars, make)
 
     # ---- swings --------------------------------------------------------- #
     def swings(self, bars: pd.DataFrame) -> list[SwingPoint]:
+        return list(self._once(self._swings, bars, lambda: self._find_swings(bars)))
+
+    def _find_swings(self, bars: pd.DataFrame) -> list[SwingPoint]:
         h = bars[HIGH].to_numpy()
         l = bars[LOW].to_numpy()
-        ts = bars.index
+        ts = self._ts(bars)[0]
         n = len(bars)
         nl, nr = self.n_left, self.n_right
         out: list[SwingPoint] = []
-        for i in range(nl, n - nr):          # need nr bars to the right => confirmed
-            if h[i] > h[i - nl:i].max() and h[i] > h[i + 1:i + 1 + nr].max():
+        if n < nl + nr + 1:
+            return label_swings(out)
+        # need nr bars to the right => confirmed
+        ch, cl = h[nl:n - nr], l[nl:n - nr]
+        top = np.ones(len(ch), dtype=bool)
+        low = np.ones(len(ch), dtype=bool)
+        for k in [*range(-nl, 0), *range(1, nr + 1)]:
+            top &= ch > h[nl + k:n - nr + k]
+            low &= cl < l[nl + k:n - nr + k]
+        for i in np.flatnonzero(top | low) + nl:
+            i = int(i)
+            if top[i - nl]:
                 out.append(SwingPoint(ts[i], float(h[i]), SwingType.HIGH, ts[i + nr]))
-            if l[i] < l[i - nl:i].min() and l[i] < l[i + 1:i + 1 + nr].min():
+            if low[i - nl]:
                 out.append(SwingPoint(ts[i], float(l[i]), SwingType.LOW, ts[i + nr]))
         return label_swings(out)
 
     # ---- BOS / CHoCH ---------------------------------------------------- #
     def structure_events(self, bars: pd.DataFrame) -> list[StructureEvent]:
         swings = self.swings(bars)
-        ts = bars.index
+        ts, pos_of = self._ts(bars)
         close = bars[CLOSE].to_numpy()
         n = len(bars)
-        pos_of = {t: i for i, t in enumerate(ts)}
 
         highs = sorted(((s.confirmed_at, s.timestamp, s.price)
                         for s in swings if s.type is SwingType.HIGH),
@@ -86,7 +119,7 @@ class NativeStructureProvider(MarketStructureProvider):
     # ---- FVG ------------------------------------------------------------ #
     def fair_value_gaps(self, bars: pd.DataFrame) -> list[FairValueGap]:
         o = bars[OPEN].to_numpy(); h = bars[HIGH].to_numpy()
-        l = bars[LOW].to_numpy(); ts = bars.index
+        l = bars[LOW].to_numpy(); ts = self._ts(bars)[0]
         n = len(bars)
         raw = []
         for i in range(1, n - 1):            # middle candle i; confirmed at i+1
@@ -108,9 +141,8 @@ class NativeStructureProvider(MarketStructureProvider):
     # ---- liquidity ------------------------------------------------------ #
     def liquidity_levels(self, bars: pd.DataFrame) -> list[LiquidityLevel]:
         swings = self.swings(bars)
-        ts = bars.index
+        ts, pos_of = self._ts(bars)
         h = bars[HIGH].to_numpy(); l = bars[LOW].to_numpy()
-        pos_of = {t: i for i, t in enumerate(ts)}
         n = len(bars)
         out: list[LiquidityLevel] = []
 
@@ -142,8 +174,7 @@ class NativeStructureProvider(MarketStructureProvider):
         events = self.structure_events(bars)
         o = bars[OPEN].to_numpy(); h = bars[HIGH].to_numpy()
         l = bars[LOW].to_numpy(); c = bars[CLOSE].to_numpy()
-        ts = bars.index
-        pos_of = {t: i for i, t in enumerate(ts)}
+        ts, pos_of = self._ts(bars)
         n = len(bars)
         out: list[OrderBlock] = []
         for ev in events:
