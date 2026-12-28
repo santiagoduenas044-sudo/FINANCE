@@ -2356,9 +2356,12 @@ async function btInit() {
     (${esc(d.first)} → ${esc(d.last)})</option>`).join("") : `<option value="">sin datos descargados</option>`;
   const sus = BT.opts.setups || [];
   $("bt-strategy").innerHTML = (sus.length > 1 ? `<option value="setup:todos">Todos los set ups</option>` : "")
-    + sus.map(s => `<option value="setup:${s.setup}">${esc(s.label)}</option>`).join("")
-    + `<optgroup label="Estrategias sueltas">` + BT.opts.strategies.map(s => `<option>${esc(s)}</option>`).join("") + `</optgroup>`;
-  const info = () => { const v = $("bt-strategy").value;
+    + `<optgroup label="Estrategias nuevas"><option value="ideas">Las 9 nuevas (TENDENCIA, NOCHE, MURO…)</option></optgroup><optgroup label="Set ups del FVG 15">`
+    + sus.map(s => `<option value="setup:${s.setup}">${esc(s.label)}</option>`).join("") + "</optgroup>"
+    + `<optgroup label="Avanzado: reglas base">` + BT.opts.strategies.map(s => `<option>${esc(s)}</option>`).join("") + `</optgroup>`;
+  const info = () => { const v = $("bt-strategy").value, ideas = v === "ideas";
+    $("bt-start").disabled = $("bt-end").disabled = $("bt-data").disabled = ideas;       // always NQ since 2018
+    if (ideas) { $("bt-info").innerHTML = `<b>Las 9 estrategias nuevas</b><br>TENDENCIA, NOCHE, MURO, APERTURA VWAP, RELLENO, TRAMPA, RESORTE, CIERRE e IMPULSO. Se prueban juntas desde 2018, sin correr tus set ups. El resultado sale en la pestaña "Otras estrategias".`; return; }
     const su = sus.find(s => "setup:" + s.setup === v);
     const i = v === "setup:todos" ? { title: "Todos los set ups", text: "Corre " + sus.map(s => s.label.split(" · ")[0]).join(", ")
         + ", varios a la vez. Cada resultado queda guardado aparte en Resultados. El récord real no se toca." } : su ? { title: su.label, text: (su.about || "") + " Con sus propias reglas; el récord real no se toca." }
@@ -2626,6 +2629,7 @@ async function btSelect(id) {
 
 $("bt-form").addEventListener("submit", async e => {
   e.preventDefault();
+  if ($("bt-strategy").value === "ideas") { setSub("bt", "id"); idLoad(); $("id-go").onclick(); return; }
   const [symbol, data] = ($("bt-data").value || "|").split("|");
   $("bt-go").disabled = true;
   try {
